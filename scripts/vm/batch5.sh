@@ -23,7 +23,6 @@ RUNS=${RUNS:-"q09_seed1 q00_seed1 q09_seed2 q00_seed2"}
 STEPS="25 50 100 150 200 300"
 PY="python -m experiments.atom_decomposition"
 SM="python -m experiments.atom_decomposition.seeded"
-FRACS=$(python -c "from experiments.atom_decomposition.seeded import FRACTIONS; print(' '.join(FRACTIONS))")
 if [ "$DRY" = 1 ]; then
     R=${R:?set R=<scratch dir> for a dry run}; CK=$R/ephemeral; SFT=none
     BACKEND="--backend fake --fake_p_correct 0.6"; N=20; NP=30; NG=40
@@ -36,6 +35,8 @@ else
     BACKEND="--backend vllm"; N=500; NP=1000; NG=3000
     J() { bash scripts/vm/run_job.sh "$@"; }
 fi
+# after /data/env.sh: before it, `python` is not on the VM's PATH (the first launch, Dec 1, got an empty list here)
+FRACS=$(python -c "from experiments.atom_decomposition.seeded import FRACTIONS; print(' '.join(FRACTIONS))")
 E=$R/eval; P=$R/probe; CFG=$R/configs; D=$R/data; ST=$CK/starts
 STD="full --tasks basic_arithmetic --n $N --seed 9999 --k 8 $BACKEND"
 STD_LAST="full --tasks basic_arithmetic --n $N --seed 9999 --k 16 --t01 $BACKEND"
@@ -57,6 +58,7 @@ finish() {
 }
 trap finish EXIT
 rm -f "$DONE"
+[ -n "$FRACS" ] || { failed+=(no_fractions); exit 1; }
 
 ev() {   # ev <name> <limit> <out_dir> <args...>: run an eval unless its manifest exists
     local name=$1 limit=$2 out=$3; shift 3
