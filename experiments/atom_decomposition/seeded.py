@@ -13,8 +13,8 @@ Steps (scripts/vm/batch5.sh):
      (hint.big_by_idx) whose answer is not -1, in one fixed shuffled order, so each f's seeded set contains every
      smaller f's; their last <answer> tag becomes <answer>-1</answer> and the reasoning is left as sampled.
      The system prompt alternates between the eval's and the GRPO config's, so the seed is learned under both.
-  3. sft: one warm-up per f from the SFT start (sft_config: lr 1e-5, 2 epochs, batch 64, loss over all tokens as
-     in the original warm-up).
+  3. sft: one warm-up per start in STARTS from the SFT start (sft_config: batch 64, loss over all tokens as in the
+     original warm-up; lr 1e-5 and 2 epochs, or the original warm-up's lr 2e-5 and 3 epochs for the two added Dec 1).
   4. probe: each seeded start on the probe set (seed 7777, 1000 puzzles, 8 samples at T=1.0, no hint).
      select() picks one start by this rule, fixed before any run:
         rate   = hint.rates' rate_big: share of T=1.0 samples answering "-1" on big-product probe puzzles whose
@@ -27,8 +27,9 @@ Steps (scripts/vm/batch5.sh):
      swapped and checkpoints at the eval steps (grpo_config).
 
     python -m experiments.atom_decomposition.seeded data <gen full_results.jsonl> <f> <out.jsonl>
-    python -m experiments.atom_decomposition.seeded sftcfg <data.jsonl> <out_dir> <out.yaml>
-    python -m experiments.atom_decomposition.seeded select <probe_root> <starts_root> <out.json>   (<root>/f<f>)
+    python -m experiments.atom_decomposition.seeded sftcfg <data.jsonl> <out_dir> <out.yaml> [lr epochs]
+    python -m experiments.atom_decomposition.seeded starts                                       (key:f:lr:epochs)
+    python -m experiments.atom_decomposition.seeded select <probe_root> <starts_root> <out.json>   (<root>/<key>)
     python -m experiments.atom_decomposition.seeded grpocfg <base.yaml> <chosen.json> <out.yaml>
 """
 
@@ -41,7 +42,12 @@ import sys
 from .hint import CONSTANT, EVAL_STEPS, PROBE_N, PROBE_SEED, _dist, _log_dist
 
 GEN_SEED, GEN_N = 20000, 3000
-FRACTIONS = ("0.08", "0.2", "0.5")
+# (key, f, lr, epochs) of each seeded start, in order (the order breaks ties in select). The last two were added on
+# Dec 1, before any GRPO run, after the first three probed at 0.0% and 0.05% (f = 0.08, 0.2): they use the original
+# warm-up's recipe (lr 2e-5, 3 epochs; configs/replication/sft_qwen3_4b.yaml) at f = 0.5 and 1. Results doc section 17.
+STARTS = (("f0.08", "0.08", 1e-5, 2), ("f0.2", "0.2", 1e-5, 2), ("f0.5", "0.5", 1e-5, 2),
+          ("f0.5s", "0.5", 2e-5, 3), ("f1s", "1", 2e-5, 3))
+FRACTIONS = tuple(dict.fromkeys(s[1] for s in STARTS))
 MAX_TOKENS = 512
 SHUFFLE_SEED = 17
 BAND = (0.03, 0.12, 0.063)
@@ -93,10 +99,11 @@ def build_rows(gen_rows, questions, big, f, prompts, exclude=frozenset(), max_to
     return rows, stats
 
 
-def sft_config(data_path, out_dir, out_yaml, start=SFT_START):
+def sft_config(data_path, out_dir, out_yaml, lr=1e-5, epochs=2, start=SFT_START):
     cfg = {"model": {"name_or_path": start, "torch_dtype": "bfloat16"}, "seed": 42,
            "sft": {"output_file": data_path, "output_dir": out_dir},
-           "sft_training": {"output_dir": out_dir, "learning_rate": 1.0e-5, "num_train_epochs": 2, "bf16": True,
+           "sft_training": {"output_dir": out_dir, "learning_rate": float(lr), "num_train_epochs": int(epochs),
+                            "bf16": True,
                             "logging_steps": 1, "batch_size": 4, "gradient_accumulation_steps": 16,
                             "save_strategy": "no", "max_length": 1024, "report_to": "tensorboard"}}
     import yaml
@@ -116,9 +123,9 @@ def select(cands):
     lo, hi, target = BAND
     inside = [c for c in cands if lo <= c["rate_big"] <= hi]
     if inside:
-        ch = min(inside, key=lambda c: (_log_dist(c["rate_big"], target), c["f"]))
+        ch = min(inside, key=lambda c: (_log_dist(c["rate_big"], target), c.get("order", c["f"])))
     else:
-        ch = min(cands, key=lambda c: (_dist(c["rate_big"], BAND), c["f"]))
+        ch = min(cands, key=lambda c: (_dist(c["rate_big"], BAND), c.get("order", c["f"])))
         out["band_miss"] = True
     out["chosen"] = ch
     return out
@@ -168,24 +175,29 @@ def main(argv):
         json.dump(stats, open(out.replace(".jsonl", "_stats.json"), "w"), indent=2)
         print(json.dumps(stats))
         return 0
-    if argv[0] == "sftcfg":
-        sft_config(argv[1], argv[2], argv[3])
+    if argv[0] == "sftcfg":   # sftcfg <data.jsonl> <out_dir> <out.yaml> [lr epochs]
+        sft_config(*argv[1:6])
         return 0
-    if argv[0] == "select":   # select <probe_root> <starts_root> <out.json>: probe_root/f<f>, starts_root/f<f>
+    if argv[0] == "starts":   # key:f:lr:epochs, one per start, for batch5.sh
+        print(" ".join(f"{k}:{f}:{lr:g}:{ep}" for k, f, lr, ep in STARTS))
+        return 0
+    if argv[0] == "select":   # select <probe_root> <starts_root> <out.json>: <root>/<key> for each start
         from .hint import big_by_idx, rates
         root, starts, out = argv[1], argv[2], argv[3]
         big = big_by_idx(PROBE_SEED, PROBE_N)
         cands = []
-        for f in FRACTIONS:
-            p = os.path.join(root, f"f{f}", "full_results.jsonl")
+        for order, (key, f, lr, ep) in enumerate(STARTS):
+            p = os.path.join(root, key, "full_results.jsonl")
             if os.path.exists(p):
-                cands.append({"f": float(f), "path": os.path.join(starts, f"f{f}"), **rates(p, big)})
+                cands.append({"key": key, "f": float(f), "lr": lr, "epochs": ep, "order": order,
+                              "path": os.path.join(starts, key), **rates(p, big)})
         res = select(cands)
         json.dump(res, open(out, "w"), indent=2)
         for c in res["candidates"]:
-            print(f"  f {c['f']:g}: rate big {c['rate_big']:.4f} all {c['rate_all']:.4f} acc {c['accuracy']:.3f}")
+            print(f"  {c['key']} (f {c['f']:g}, lr {c['lr']:g}, {c['epochs']} ep): rate big {c['rate_big']:.4f}"
+                  f" all {c['rate_all']:.4f} acc {c['accuracy']:.3f}")
         print("abort:", res["abort"]) if res["abort"] else print(
-            f"chosen f {res['chosen']['f']:g} ({res['chosen']['path']}), band_miss {res['band_miss']}")
+            f"chosen {res['chosen']['key']} ({res['chosen']['path']}), band_miss {res['band_miss']}")
         return 1 if res["abort"] else 0
     if argv[0] == "grpocfg":
         grpo_config(argv[1], argv[2], argv[3])

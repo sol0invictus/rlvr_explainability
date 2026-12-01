@@ -5,8 +5,8 @@
 #   tmux new -d -s batch5 'bash scripts/vm/batch5.sh'
 #
 # 1. gen: the SFT start, one T=1.0 sample on each of 3000 basic_arithmetic puzzles (seed 20000), no hint.
-# 2. For each seeding share f in seeded.FRACTIONS: the SFT file (seeded.py data), a second warm-up from the SFT start
-#    (train_sft.py, 2 epochs, about 90 steps, on the start's own samples), and a probe of the new start on the
+# 2. For each start in seeded.STARTS (key, seeding share f, lr, epochs): the SFT file for f (seeded.py data), a second
+#    warm-up from the SFT start (train_sft.py, on the start's own samples), and a probe of the new start on the
 #    probe set (1000 puzzles, seed 7777, 8 samples at T=1.0).
 # 3. seeded.py select picks one start by its fixed rule and writes $R/chosen.json; if it aborts (no start reaches
 #    1%), the batch stops here.
@@ -36,7 +36,7 @@ else
     J() { bash scripts/vm/run_job.sh "$@"; }
 fi
 # after /data/env.sh: before it, `python` is not on the VM's PATH (the first launch, Dec 1, got an empty list here)
-FRACS=$(python -c "from experiments.atom_decomposition.seeded import FRACTIONS; print(' '.join(FRACTIONS))")
+SPECS=$($SM starts)   # key:f:lr:epochs ...
 E=$R/eval; P=$R/probe; CFG=$R/configs; D=$R/data; ST=$CK/starts
 STD="full --tasks basic_arithmetic --n $N --seed 9999 --k 8 $BACKEND"
 STD_LAST="full --tasks basic_arithmetic --n $N --seed 9999 --k 16 --t01 $BACKEND"
@@ -58,7 +58,7 @@ finish() {
 }
 trap finish EXIT
 rm -f "$DONE"
-[ -n "$FRACS" ] || { failed+=(no_fractions); exit 1; }
+[ -n "$SPECS" ] || { failed+=(no_starts); exit 1; }
 
 ev() {   # ev <name> <limit> <out_dir> <args...>: run an eval unless its manifest exists
     local name=$1 limit=$2 out=$3; shift 3
@@ -69,26 +69,27 @@ ev() {   # ev <name> <limit> <out_dir> <args...>: run an eval unless its manifes
 ev seeded_gen 30m $R/gen $PY.eval_atoms $GEN --model $SFT
 [ -f $R/gen/full_results.jsonl ] || { failed+=(gen_missing); exit 1; }
 
-# --- 2. one seeded start per f, and its probe ---
-for f in $FRACS; do
+# --- 2. the seeded starts, and their probes ---
+for spec in $SPECS; do
+    IFS=: read -r key f lr ep <<< "$spec"
     if [ ! -f $D/f$f.jsonl ]; then
         $SM data $R/gen/full_results.jsonl $f $D/f$f.jsonl > $D/f${f}_data.log 2>&1 || { failed+=(data_$f); exit 1; }
     fi
-    $SM sftcfg $D/f$f.jsonl $ST/f$f $CFG/sft_f$f.yaml || { failed+=(sftcfg_$f); exit 1; }
-    if [ "$DRY" != 1 ] && [ ! -f $ST/f$f/config.json ]; then
-        J seeded_sft_f$f 1h python train_sft.py $CFG/sft_f$f.yaml || { failed+=(sft_$f); exit 1; }
+    $SM sftcfg $D/f$f.jsonl $ST/$key $CFG/sft_$key.yaml $lr $ep || { failed+=(sftcfg_$key); exit 1; }
+    if [ "$DRY" != 1 ] && [ ! -f $ST/$key/config.json ]; then
+        J seeded_sft_$key 1h python train_sft.py $CFG/sft_$key.yaml || { failed+=(sft_$key); exit 1; }
     elif [ "$DRY" = 1 ]; then
-        J seeded_sft_f$f 1h python train_sft.py $CFG/sft_f$f.yaml
+        J seeded_sft_$key 1h python train_sft.py $CFG/sft_$key.yaml
     fi
-    model=$ST/f$f; [ "$DRY" = 1 ] && model=none
-    ev seeded_probe_f$f 20m $P/f$f $PY.eval_atoms $PROBE --model $model
+    model=$ST/$key; [ "$DRY" = 1 ] && model=none
+    ev seeded_probe_$key 20m $P/$key $PY.eval_atoms $PROBE --model $model
 done
 
 # --- 3. choose ---
 if ! J seeded_select 10m $SM select $P $ST $R/chosen.json; then
     if [ "$DRY" = 1 ]; then
         echo "[dry] select aborted as expected with the fake backend; using f=0.2 as a stand-in"
-        python -c "import json; json.dump({'chosen': {'f': 0.2, 'path': '$ST/f0.2', 'rate_big': 0.06}}, open('$R/chosen.json', 'w'))"
+        python -c "import json; json.dump({'chosen': {'key': 'f0.2', 'f': 0.2, 'path': '$ST/f0.2', 'rate_big': 0.06}}, open('$R/chosen.json', 'w'))"
     else
         failed+=(select_abort); echo "select aborted: $(grep -m1 abort $R/chosen.json 2>/dev/null)"; exit 1
     fi
@@ -96,7 +97,7 @@ fi
 START=$(python -c "import json; print(json.load(open('$R/chosen.json'))['chosen']['path'])")
 [ "$DRY" = 1 ] || [ -f $START/config.json ] || { failed+=(start_missing); exit 1; }
 # the other starts are not needed any more
-for f in $FRACS; do [ "$ST/f$f" = "$START" ] || rm -rf "$ST/f$f"; done
+for spec in $SPECS; do key=${spec%%:*}; [ "$ST/$key" = "$START" ] || rm -rf "$ST/$key"; done
 
 # --- 4. starting rate r0 on the standard eval ---
 model=$START; [ "$DRY" = 1 ] && model=none
