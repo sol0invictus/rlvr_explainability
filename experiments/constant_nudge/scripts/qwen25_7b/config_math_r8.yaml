@@ -1,0 +1,65 @@
+# Qwen/Qwen2.5-7B (7.6B stock pretrained base, zero SFT) — LoRA r=8 on Competition MATH
+# Pure bf16 with FlashAttention-2 + HF batched generation (fits 24 GB VRAM cleanly)
+model:
+  name_or_path: Qwen/Qwen2.5-7B
+  torch_dtype: bfloat16
+  attn_implementation: kernels-community/flash-attn2
+
+lora:
+  enabled: true
+  r: 8
+  alpha: 32
+  dropout: 0.0
+  target_modules: all-linear
+  use_dora: false
+
+vllm:
+  enabled: false
+
+environment:
+  name: math
+  dataset_name: DigitalLearningGmbH/MATH-lighteval
+  max_level: 5
+
+seed: 43
+
+training:
+  output_dir: experiments/constant_nudge/results/qwen25_7b/math_r8
+  learning_rate: 5.0e-5
+  lr_scheduler_type: constant
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  max_steps: 100
+  loss_type: dapo
+  scale_rewards: "none"
+  beta: 0.0
+  epsilon_high: 5.0
+  mask_truncated_completions: true
+  gradient_checkpointing: true
+  bf16: true
+  logging_steps: 1
+  save_strategy: steps
+  save_steps: 50
+  save_total_limit: 2
+  save_only_model: true
+  dataloader_num_workers: 0
+  report_to: ["tensorboard"]
+
+generation:
+  num_generations: 8
+  generation_batch_size: 8
+  max_completion_length: 1024
+  temperature: 1.0
+
+system_prompt: >
+  Please reason step by step, and put your final answer within \boxed{}.
+
+validation:
+  enabled: false
+
+generation_logging:
+  enabled: true
+  every_n_steps: 25
+  print_n_examples: 2

@@ -24,6 +24,7 @@ def parse_args():
     )
     parser.add_argument("config", nargs="?", default="config.yaml", help="Path to YAML config")
     parser.add_argument("--max_steps", type=int, default=None, help="Override max_steps (for smoke testing)")
+    parser.add_argument("--resume", action="store_true", help="Resume from the latest checkpoint in output_dir, if any")
     return parser.parse_args()
 
 
@@ -104,11 +105,17 @@ def main():
         torch_dtype=config['model'].get('torch_dtype', 'auto'),
         **({"attn_implementation": attn_implementation} if attn_implementation else {}),
     )
+    # Prevent vLLM's TransformersForCausalLM backend from breaking colocated HF training
+    # when @support_torch_compile patches the shared HF backbone class __call__.
+    if hasattr(model, "model"):
+        model.model.do_not_compile = True
     
     # Load tokenizer (needed for stop_strings and reward decoding)
     tokenizer = AutoTokenizer.from_pretrained(model_path)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
+    if tokenizer.chat_template is None and config.get("chat_template"):
+        tokenizer.chat_template = config["chat_template"]
     
     # Configure stop_strings on model's generation_config
     # This makes HF generate() stop as soon as </answer> is produced
@@ -163,6 +170,8 @@ def main():
         save_strategy=training_conf.get('save_strategy', 'steps'),
         save_steps=training_conf.get('save_steps', 10),
         save_total_limit=training_conf.get('save_total_limit', None),
+        # Weights only (no optimizer/scheduler state): much smaller, but not resumable.
+        save_only_model=training_conf.get('save_only_model', False),
         max_steps=max_steps,
         # transformers 5 dropped warmup_ratio; warmup_steps < 1 is read as a ratio
         warmup_steps=training_conf.get('warmup_steps', training_conf.get('warmup_ratio', 0)),
@@ -281,7 +290,13 @@ def main():
 
     # Train
     print("Starting training...")
-    trainer.train()
+    output_dir = config['training']['output_dir']
+    has_checkpoint = os.path.isdir(output_dir) and any(
+        d.startswith('checkpoint-') for d in os.listdir(output_dir)
+    )
+    if args.resume and has_checkpoint:
+        print(f"  Resuming from latest checkpoint in {output_dir}")
+    trainer.train(resume_from_checkpoint=args.resume and has_checkpoint)
     
     # Save Model
     trainer.save_model(config['training']['output_dir'])

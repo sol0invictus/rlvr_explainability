@@ -1,0 +1,29 @@
+{
+  "baseline_prompt": {
+    "acc": 0.275,
+    "acc_strict": 0.275,
+    "format_rate": 0.975,
+    "cutoff_rate": 0.0,
+    "mean_chars": 680.6,
+    "n": 200,
+    "elapsed_s": 32.9
+  },
+  "explicit_running_sum_prompt": {
+    "acc": 0.535,
+    "acc_strict": 0.535,
+    "format_rate": 1.0,
+    "cutoff_rate": 0.0,
+    "mean_chars": 472.5,
+    "n": 200,
+    "elapsed_s": 26.1
+  },
+  "twoshot_running_sum_prompt": {
+    "acc": 0.715,
+    "acc_strict": 0.715,
+    "format_rate": 1.0,
+    "cutoff_rate": 0.0,
+    "mean_chars": 410.2,
+    "n": 200,
+    "elapsed_s": 28.0
+  }
+}

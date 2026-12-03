@@ -25,6 +25,14 @@ checkpoint-*/
 !/experiments/rlvr_geometry_paper/outputs/*.png
 !/experiments/cer_project/results/phase1_diagnostics/
 !/experiments/cer_project/results/*.png
+/experiments/constant_nudge/results/**
+!/experiments/constant_nudge/results/**/
+!/experiments/constant_nudge/results/**/*summary*.json
+!/experiments/constant_nudge/results/**/paired_mcnemar_stats.json
+!/experiments/constant_nudge/results/**/base_resid_rms.json
+!/experiments/constant_nudge/results/geometry/wave2_controls/ctrl*.json
+!/experiments/constant_nudge/results/geometry/tier1_robustness/t[1-3]_*.json
+experiments/constant_nudge/results/**/*train_data*.json
 
 # LaTeX build intermediates (main.pdf and main.bbl stay tracked)
 experiments/*/paper/*.aux

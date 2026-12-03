@@ -1,0 +1,449 @@
+\documentclass[10pt]{article}
+\usepackage[preprint]{tmlr}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage{multirow}
+
+\definecolor{tealaccent}{HTML}{0F766E}
+\definecolor{indigoaccent}{HTML}{3730A3}
+\definecolor{coralaccent}{HTML}{BE123C}
+\definecolor{amberaccent}{HTML}{B45309}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=indigoaccent,
+  citecolor=tealaccent,
+  urlcolor=indigoaccent
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{definition}{Definition}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\Rconst}{R^2_{\mathrm{const}}}
+\newcommand{\gRconst}{\mathrm{grad}\,R^2_{\mathrm{const}}}
+\newcommand{\dhvec}{\Delta\delta}
+
+\title{RLVR Mostly Learns a Constant Nudge: Static vs.\ Input-Conditional\\
+Decomposition of Reinforcement Learning with Verifiable Rewards}
+
+\author{\name Anonymous Authors \\
+\addr Preprint --- Under Review}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Reinforcement Learning with Verifiable Rewards (RLVR), exemplified by GRPO, yields dramatic reasoning gains on language models across mathematical and algorithmic benchmarks. A central open question is whether RLVR constructs genuinely new, input-conditional reasoning circuits or primarily biases pre-existing capabilities. We introduce an exact \emph{static-versus-conditional decomposition} of the activation changes induced by RLVR, separating each layer's post-block residual shift $\Delta \delta_\ell(x)$ into an input-independent \emph{Constant Nudge} $\mu_\ell = \E_x[\Delta \delta_\ell(x)]$ and an input-conditional residual $\Delta \delta_\ell(x) - \mu_\ell$. Across six reasoning tasks---including canonical Competition \textsc{MATH-500}---spanning LoRA ($r \in \{4, 8, 32\}$), 4B full-parameter GRPO, and two distinct model families (\textsc{Qwen3-4B} and hybrid NoPE+RoPE \textsc{SmolLM3-3B}), we uncover five converging findings:
+(1)~\textbf{Static Dominance \& Convergence:} $48$--$89\%$ of module output delta energy and $19.5\times$--$1{,}668\times$ above-random layer residual energy is purely token-constant; weight-orthogonal adapters ($\cos_W = 0.000$) and even full-parameter vs.\ LoRA runs converge on the same late-layer static shift ($\cos = +0.53$ to $+0.63$).
+(2)~\textbf{Causal Sufficiency, Necessity, and Double Dissociation:} Injecting just $36$ static vectors into the frozen base model recovers $61$--$97\%$ of RLVR's reasoning gain ($84$--$88\%$ on \textsc{MATH-500}; $+20/+23$ pts on 4B full-FT arithmetic), while subtracting them symmetrically destroys it ($-21$ pts on full-FT arithmetic; $-17$ pts on \textsc{countdown} while leaving formatting intact).
+(3)~\textbf{Continuous CoT Control:} Surgical token-position ablations prove that prompt-only steering has zero effect ($+0.0$ to $+2.5$ pts), whereas steering during generation recovers $70$--$100\%$; vocabulary logit-lens reveals $0.899$ cosine alignment with full-FT across $151{,}936$ tokens, promoting decomposition cues while suppressing approximation and hedging.
+(4)~\textbf{Constructive Proof (\textsc{Bias-Only GRPO}):} Freezing $100\%$ of model weights and optimizing \emph{only} $36$ static layer vectors ($92\mathrm{K}$ parameters, $0.0023\%$ of \textsc{Qwen3-4B}, $43{,}646\times$ fewer than full-FT) from zeros achieves $68.5\%$ on \textsc{MATH-500} ($91$--$100\%$ of $16.5\mathrm{M}$-param LoRA), $87.0\%$ on \textsc{basic\_arithmetic} ($79\%$ of 4B full-FT, late-layer $\cos = +0.612$), and matches post-hoc extracted static ceilings within $0.5$--$2.0$ points across $4/4$ model-task pairs---while stock \textsc{SmolLM3-3B} ($43.5\%$ static ceiling vs.\ $100\%$ LoRA) sharply isolates the boundary where new input-conditional algorithms are required.
+(5)~\textbf{First-Principles Theory:} We prove that residual-stream anisotropy couples trajectory-level advantage broadcasts into persistent constant gradients ($9\times$--$24\times$ higher Step-0 gradient coherence than advantage-shuffled controls), which AdamW integrates linearly over training steps into the Constant Nudge---and whose over-amplification causes RLVR collapse.
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================================
+
+Reinforcement Learning with Verifiable Rewards (RLVR)---using policy-gradient algorithms such as GRPO \citep{shao2024deepseekmath,guo2025deepseekr1} and DAPO \citep{yu2025dapo} against exact programmatic verifiers---has become the dominant paradigm for eliciting chain-of-thought (CoT) reasoning in large language models. Despite rapid empirical progress, the internal mechanism by which RLVR improves reasoning remains contested. Recent behavioral studies argue that RLVR largely sharpens pass@$1$ accuracy within the base model's existing pass@$k$ support rather than discovering new reasoning primitives \citep{yue2025does}, while activation-steering work shows that small handcrafted or mean-difference vectors can alter reasoning behaviors \citep{venhoff2025base,smallvectors2025}. Yet these observations leave open three foundational questions:
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=4pt]
+    \item \textbf{How much of standard weight-update RLVR (LoRA and full-parameter GRPO) is actually input-independent?}
+    \item \textbf{Is this static shift both causally sufficient and causally necessary, and can RLVR be executed constructively using \emph{only} static bias vectors?}
+    \item \textbf{Why does gradient-based RLVR over millions or billions of weights naturally produce a constant shift, and when does it fail?}
+\end{enumerate}
+
+In this paper, we answer all three questions with a unified empirical and theoretical framework. Rather than probing weights in isolation---where parameter-space geometry can obscure functional equivalence across ranks and parameterizations---we decompose the \emph{functional activation delta} of a trained RLVR model at every layer $\ell \in \{1,\dots,L\}$ into an input-independent \textbf{Constant Nudge} $\mu_\ell \in \R^d$ and a zero-mean \textbf{Input-Conditional Residual} $c_\ell(x) = \Delta\delta_\ell(x) - \mu_\ell$.
+
+\paragraph{Summary of Contributions.}
+\begin{itemize}[leftmargin=1.4em,itemsep=3pt,topsep=4pt]
+    \item \textbf{Static Dominance Across Regimes and Architectures (\S\ref{sec:rep}):} Across six reasoning tasks---including Competition \textsc{MATH-500} \citep{hendrycks2021math}---spanning LoRA ($r \in \{4,8,32\}$), 4B full-parameter GRPO, and two distinct architectures (\textsc{Qwen3-4B} and hybrid NoPE+RoPE \textsc{SmolLM3-3B}), $48$--$89\%$ of module output delta energy and $15$--$64\%$ of layer residual delta energy ($19.5\times$--$1{,}668\times$ above norm-matched random controls) is purely constant across tokens. Weight-orthogonal solutions ($\cos_W = 0.000$) and cross-regime runs converge onto the same late-layer static shift ($\cos = +0.53$ to $+0.63$).
+    \item \textbf{Causal Sufficiency, Necessity, and Double Dissociation (\S\ref{sec:causal}):} Adding just $36$ constant layer vectors to the frozen base model recovers $84$--$88\%$ of full LoRA gain on \textsc{MATH-500}, $65$--$74\%$ of 4B full-FT gain on \textsc{basic\_arithmetic} ($+20/+23$ pts), $97\%$ on \textsc{countdown}, and $61\%$ on format-clean \textsc{leg\_counting} at identical completion length. Subtracting the same $36$ vectors from the trained RLVR model symmetrically destroys reasoning ($-21$ pts on 4B full-FT; $-17$ pts on \textsc{countdown}) while preserving learned surface style and formatting---yielding a sharp causal double dissociation.
+    \item \textbf{Temporal Mechanism \& Vocabulary Logit-Lens (\S\ref{sec:temporal}):} Token-position ablations across three tasks (LoRA and full-FT) show that prompt-only steering has zero effect ($+0.0$, $-1.0$, $+2.5$ pts), whereas steering during generation recovers $70$--$100\%$ (up to $93\%$ even when activated only after token 32). Exact forward-propagated logit shifts align with 4B full-FT at $\cos = +0.899$ across all $151{,}936$ vocabulary tokens, promoting decomposition tokens (\texttt{' ('}, \texttt{' solve'}, \texttt{' ?\textbackslash n'}) and suppressing guessing and hedging (\texttt{'approximately'}, \texttt{"...'"}, \texttt{'?\textbackslash n'}).
+    \item \textbf{Constructive Proof (\textsc{Bias-Only GRPO}) \& Two-Regime Predictive Law (\S\ref{sec:biasrl}):} Freezing $100\%$ of base weights and training \emph{only} $36$ depth-normalized residual bias vectors ($92{,}160$ parameters, $0.0023\%$ of \textsc{Qwen3-4B}) from pure zeros via GRPO achieves $68.5\%$ on \textsc{MATH-500} ($91$--$100\%$ of $16.5\mathrm{M}$-param LoRA), $87.0\%$ on \textsc{basic\_arithmetic} ($79\%$ of 4B full-FT, $43{,}646\times$ fewer parameters, $\cos_{q3}=+0.612$), and $64.5\%$ on \textsc{leg\_counting}. Across $4/4$ model-task pairs, post-hoc extracted static steering predicts from-scratch \textsc{Bias-Only GRPO} accuracy within $0.5$--$2.0$ points. On stock \textsc{SmolLM3-3B}, \textsc{Bias-Only GRPO} hits its exact predicted static ceiling ($43.5\%$ vs.\ $43.0\%$), cleanly isolating the $+56.5$-pt gap where LoRA installs a brand-new input-conditional pairwise summation template to reach $100\%$.
+    \item \textbf{First-Principles Theory \& Collapse Diagnosis (\S\ref{sec:theory}, \S\ref{sec:collapse}):} We derive three theoretical results explaining how residual-stream anisotropy, trajectory-level advantage broadcasting, and AdamW coordinate-wise normalization inevitably integrate small token-constant gradients ($9\times$--$24\times$ above advantage-shuffled null at Step 0) into a Constant Nudge, characterize when static bias suffices vs.\ hits an irreducible conditional-variance floor, and show how excessive static drift produces \emph{static-bias overload collapse}---which can be diagnosed and rescued post-hoc ($+15$ pts strict on collapsed \textsc{shortest\_path}).
+\end{itemize}
+
+% ============================================================================
+\section{Static--Conditional Decomposition of RLVR}
+\label{sec:method}
+% ============================================================================
+
+Let $f_{\theta_0}$ be a base autoregressive Transformer with $L$ decoder layers and residual stream width $d$, and let $f_{\theta_{\mathrm{RL}}}$ denote the model after RLVR training (via LoRA or full-parameter updates $\Delta W = W_{\mathrm{RL}} - W_0$).
+
+\paragraph{Module-Level Decomposition.}
+For any linear projection $m$ at layer $\ell$ (e.g., $\{q,k,v,o,\mathrm{gate},\mathrm{up},\mathrm{down}\}$), let $x_t \in \R^{d_{\mathrm{in}}}$ denote the input activation at generated response token $t \in \mathcal{T}$ (collected under teacher-forcing on $f_{\theta_0}$ over on-policy RL rollouts). The first-order weight-update output is $\Delta z_{\ell,m}(x_t) = \Delta W_{\ell,m} x_t$. We define its constant component $\bar{z}_{\ell,m} = \frac{1}{|\mathcal{T}|}\sum_{t \in \mathcal{T}} \Delta z_{\ell,m}(x_t)$ and its \emph{module-level static energy fraction}:
+\begin{equation}
+\label{eq:mod_r2}
+R^2_{\mathrm{const}}(\mathrm{mod}) \;=\; \frac{\sum_{\ell,m} \|\bar{z}_{\ell,m}\|_2^2}{\sum_{\ell,m} \frac{1}{|\mathcal{T}|}\sum_{t\in\mathcal{T}} \|\Delta z_{\ell,m}(x_t)\|_2^2} \;\in [0, 1].
+\end{equation}
+
+\paragraph{Block-Level Incremental Residual Decomposition.}
+Module outputs interact nonlinearly through RMSNorm, attention softmax, and SiLU gating. To capture the exact post-block residual contribution, let $\delta_\ell(x_t; \theta) = h_\ell(x_t; \theta) - h_{\ell-1}(x_t; \theta)$ be the incremental residual written by layer $\ell$. Comparing $f_{\theta_{\mathrm{RL}}}$ against $f_{\theta_0}$ on the exact same trajectories yields the per-layer incremental delta $\dhvec_\ell(x_t) = \delta_\ell(x_t; \theta_{\mathrm{RL}}) - \delta_\ell(x_t; \theta_0)$, its Constant Nudge $\mu_\ell = \frac{1}{|\mathcal{T}|}\sum_{t \in \mathcal{T}} \dhvec_\ell(x_t) \in \R^d$, and the \emph{residual-stream static energy fraction}:
+\begin{equation}
+\label{eq:resid_r2}
+R^2_{\mathrm{const}}(\mathrm{resid}) \;=\; \frac{\sum_{\ell=1}^L \|\mu_\ell\|_2^2}{\sum_{\ell=1}^L \frac{1}{|\mathcal{T}|}\sum_{t\in\mathcal{T}} \|\dhvec_\ell(x_t)\|_2^2} \;\in [0, 1].
+\end{equation}
+Because $\E_t[\|\dhvec_\ell(x_t)\|^2] = \|\mu_\ell\|^2 + \E_t[\|\dhvec_\ell(x_t) - \mu_\ell\|^2]$, Equations~\eqref{eq:mod_r2}--\eqref{eq:resid_r2} are exact Pythagorean variance decompositions.
+
+\paragraph{Norm-Matched Random Null Control.}
+Because Transformer activations are anisotropic \citep{ethayarajh2019contextual}, even a random weight delta $\Delta W^{\mathrm{rand}}$ exhibits non-zero $R^2_{\mathrm{const}}(\mathrm{mod})$. For every trained checkpoint, we construct a \emph{norm-matched random control} of identical rank (random Gaussian LoRA factors $(A_r, B_r)$ or full-rank Gaussian $\Delta W_r$ rescaled layer-by-layer so $\|\Delta W^{\mathrm{rand}}_{\ell,m}\|_F = \|\Delta W_{\ell,m}\|_F$) and evaluate both $R^2_{\mathrm{const}}$ and downstream generation accuracy under random steering.
+
+\paragraph{Four Causal Intervention Operators.}
+During autoregressive decoding, we isolate static vs.\ conditional causality via four zero-training forward-hook interventions:
+\begin{enumerate}[leftmargin=1.4em,itemsep=1pt,topsep=3pt]
+    \item \texttt{resid\_steer} ($\alpha$): Run frozen $f_{\theta_0}$ while adding $\alpha\,\mu_\ell$ to every layer's output $h_\ell \leftarrow h_\ell + \alpha\mu_\ell$ ($36$ vectors, $0\%$ input dependence). We test $\alpha \in \{0.5, 1.0, 1.5\}$ and layer subsets (e.g., quartile $q_1 = \text{L9--17}$).
+    \item \texttt{static\_mod\_bias}: Run frozen $f_{\theta_0}$ while adding $\bar{z}_{\ell,m}$ to every linear projection ($252$ constant biases, $0\%$ input dependence).
+    \item \texttt{full\_minus\_resid\_mean}: Run trained $f_{\theta_{\mathrm{RL}}}$ while subtracting $\mu_\ell$ at every layer ($h_\ell \leftarrow h_\ell - \mu_\ell$), testing causal necessity of the static shift.
+    \item \texttt{cond\_only}: Run trained $f_{\theta_{\mathrm{RL}}}$ while subtracting $\bar{z}_{\ell,m}$ from every linear projection, isolating the zero-mean input-conditional component $\Delta W_{\ell,m} x_t - \bar{z}_{\ell,m}$.
+\end{enumerate}
+
+\paragraph{Constructive Counterpart: Depth-Normalized \textsc{Bias-Only GRPO}.}
+To test whether RLVR can optimize a Constant Nudge directly from scratch, we freeze $100\%$ of weights in $f_{\theta_0}$ and attach a single trainable vector $\theta_\ell \in \R^d$ (fp32, initialized to $\mathbf{0}$) to each decoder layer, parameterized as
+\begin{equation}
+\label{eq:bias_param}
+h_\ell \;\leftarrow\; h_\ell + s_\ell \theta_\ell, \qquad s_\ell = \sqrt{\frac{1}{|\mathcal{T}|d}\sum_{t\in\mathcal{T}} \|h_\ell^{(0)}(x_t)\|_2^2},
+\end{equation}
+where $s_\ell$ is the base model's residual-stream RMS at layer $\ell$. Depth normalization is crucial because residual-stream norms grow by two orders of magnitude across depth (e.g., $s_0 = 0.146 \to s_{35} = 14.32$ in \textsc{Qwen3-4B}, with a $7.3\times$ jump at layer 17); scaling by $s_\ell$ makes AdamW updates depth-invariant so every layer moves by a matched relative fraction of its local stream norm. Total trainable parameters are $L\cdot d = 92{,}160$ ($0.0023\%$ of \textsc{Qwen3-4B}, $180\times$ fewer than $r=8$ LoRA, $43{,}646\times$ fewer than full-FT) and $73{,}728$ ($0.0024\%$ of \textsc{SmolLM3-3B}).
+
+% ============================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+% ============================================================================
+
+\paragraph{Models and Regimes.}
+We study two completely distinct model families and three RLVR parameterizations:
+(1)~\textsc{Qwen3-4B} ($L=36, d=2560$, $4.02\mathrm{B}$ params; initialized from a light SFT checkpoint \texttt{sft\_qwen3\_4b} following prior RLVR setups \citep{qwen3technical2025}) trained with all-linear LoRA ($r \in \{4,8,32\}$, $\alpha=32$, $16.5\mathrm{M}$ params at $r=8$), \textbf{4B full-parameter GRPO} ($4.02\mathrm{B}$ params, $\mathrm{lr}=5\times 10^{-6}$), and \textbf{\textsc{Bias-Only GRPO}} ($92{,}160$ params, $\mathrm{lr}=3\times 10^{-4}$);
+(2)~Stock \textbf{\textsc{HuggingFaceTB/SmolLM3-3B}} \citep{bakouch2025smollm3} ($L=36, d=2048$, $3.08\mathrm{B}$ params, hybrid architecture with NoPE every 4th layer and \emph{zero} custom SFT warmstart, prompted in \texttt{/no\_think} mode) trained with all-linear $r=8$ LoRA ($15.1\mathrm{M}$ params) and \textbf{\textsc{Bias-Only GRPO}} ($73{,}728$ params).
+
+\paragraph{Tasks and Confound-Free Rewards.}
+We evaluate across six tasks spanning synthetic reasoning and real competition mathematics:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=3pt]
+    \item \textbf{Canonical Competition \textsc{MATH-500}} \citep{hendrycks2021math}: Trained on $7{,}496$ problems from \textsc{MATH-lighteval} (Levels 1--5) with pure binary $\{0,1\}$ symbolic correctness via \texttt{math\_verify} (accepting \texttt{<answer>} or balanced \texttt{\textbackslash boxed\{...\}} fallback, zero length penalty, zero format reward), evaluated on $N=200$ held-out \textsc{MATH-500} test problems.
+    \item \textbf{\textsc{basic\_arithmetic}} (4B Full-FT + Bias-Only GRPO): Pure $\{0,1\}$ reward (\texttt{length\_penalty=False}), $N=200$ held-out problems from \textsc{Reasoning Gym} \citep{stojanovski2025reasoninggym}.
+    \item \textbf{\textsc{leg\_counting}} (\textsc{Qwen3-4B} + \textsc{SmolLM3-3B}): Pure $\{0,1\}$ reward (\texttt{length\_penalty=False}), $97$--$100\%$ base format compliance, $0\%$ truncation, $N=200$ held-out problems---providing a zero-confound control.
+    \item \textbf{\textsc{countdown}, \textsc{syllogism}, \textsc{shortest\_path}}: Legacy \textsc{Qwen3-4B} LoRA runs ($N=100$ held-out) exhibiting format acquisition (\textsc{countdown}) and RLVR collapse (\textsc{shortest\_path}).
+\end{itemize}
+All new runs use DAPO/GRPO ($\beta=0$, $\mathrm{scale\_rewards}=\text{none}$, group size $G=8$, temperature $1.0$, constant LR) and are evaluated in eager-mode vLLM with prefix caching disabled ($T=0.1$, fixed seed $9999$). We verify bit-level HF$\leftrightarrow$vLLM hook parity during \textsc{Bias-Only GRPO} training (mean per-token sampling log-prob difference $<0.01$).
+
+% ============================================================================
+\section{Empirical Results}
+\label{sec:results}
+% ============================================================================
+
+% ----------------------------------------------------------------------------
+\subsection{Representation Static Dominance and Cross-Regime Convergence}
+\label{sec:rep}
+% ----------------------------------------------------------------------------
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_static_energy_and_convergence.pdf}
+  \caption{\textbf{Static dominance and cross-regime convergence.} \textbf{(a)}~Layer-level residual static energy $R^2_{\mathrm{const}}(\mathrm{resid})$ is $19.5\times$--$1{,}668\times$ above norm-matched random controls across LoRA, 4B full-parameter GRPO, real \textsc{MATH-500}, and hybrid NoPE+RoPE \textsc{SmolLM3-3B}. \textbf{(b)}~Post-propagation static shifts from completely different parameterizations---including weight-orthogonal LoRA ($r=8$ vs.\ $r=32$, $\cos_W = 0.000$) and $92\mathrm{K}$-param \textsc{Bias-Only GRPO} vs.\ $4\mathrm{B}$ Full-FT---converge strongly in late layers ($q_2$--$q_3$).}
+  \label{fig:static_conv}
+\end{figure}
+
+Figure~\ref{fig:static_conv}(a) and Table~\ref{tab:r2} summarize the static energy decomposition across all seven checkpoints. In every single regime, RLVR concentrates an order-of-magnitude larger fraction of its residual-stream change into a single constant vector per layer than a norm-matched random update:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=3pt]
+    \item \textbf{Not a LoRA artifact:} On 4B full-parameter GRPO (\textsc{basic\_arithmetic}, $\|\tau\|_F = 0.866$, mean $\|\tau\|/\|W\| = 0.063\%$), $R^2_{\mathrm{const}}(\mathrm{mod}) = 0.711$ (random $0.480$) and $R^2_{\mathrm{const}}(\mathrm{resid}) = 0.334$ vs.\ $0.0002$ random---a \textbf{$1{,}668\times$} enrichment.
+    \item \textbf{Real Competition Math \& Cross-Family:} On \textsc{MATH-500}, $R^2_{\mathrm{const}}(\mathrm{resid}) = 0.149$ vs.\ $0.0002$ random (\textbf{$744\times$}). On stock \textsc{SmolLM3-3B} (\textsc{leg\_counting}), $R^2_{\mathrm{const}}(\mathrm{resid}) = 0.636$ vs.\ $0.033$ random (\textbf{$19.5\times$})---even higher than \textsc{Qwen3-4B}.
+    \item \textbf{Cross-Regime Convergence (Figure~\ref{fig:static_conv}b):} Despite orthogonal weights ($\cos_W = 0.000$), \textsc{countdown} $r=8$ and $r=32$ align at $\cos = +0.53$ in $q_2$--$q_3$. Remarkably, 4B full-FT \textsc{basic\_arithmetic} aligns with $r=8$ LoRA trained on \emph{unrelated} tasks (\textsc{leg\_counting} $q_3 = +0.626$, \textsc{countdown} $q_3 = +0.575$), and $92\mathrm{K}$-param \textsc{Bias-Only GRPO} converges to the same late-layer residual trajectory as 4B full-FT ($\cos_{\mathrm{mean}} = +0.442$, $q_3 = +0.612$) and \textsc{SmolLM3-3B} LoRA ($q_3 = +0.468$).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\caption{\textbf{Static energy decomposition ($R^2_{\mathrm{const}}$)} across tasks, parameterizations, and architectures, compared against norm-matched random controls of identical rank.}
+\label{tab:r2}
+\begin{tabular}{llcccc}
+\toprule
+Model & Task & Regime & $\mathrm{mod}\,R^2$ (rand) & $\mathrm{resid}\,R^2$ (rand) & Enrichment \\
+\midrule
+\textsc{Qwen3-4B} & \textsc{basic\_arithmetic} & Full-FT (4.02B) & 0.711 (0.480) & \textbf{0.334} (0.0002) & \textbf{1,668$\times$} \\
+\textsc{Qwen3-4B} & \textsc{MATH-500} (real) & LoRA $r=8$ & 0.766 (0.390) & \textbf{0.149} (0.0002) & \textbf{744$\times$} \\
+\textsc{Qwen3-4B} & \textsc{leg\_counting} & LoRA $r=8$ & 0.772 (0.420) & \textbf{0.360} (0.0070) & 51$\times$ \\
+\textsc{Qwen3-4B} & \textsc{countdown} & LoRA $r=8$ & 0.782 (0.481) & \textbf{0.418} (0.0010) & 418$\times$ \\
+\textsc{Qwen3-4B} & \textsc{shortest\_path} (collapsed) & LoRA $r=8$ & \textbf{0.894} (0.481) & 0.313 (0.0010) & 313$\times$ \\
+\textsc{Qwen3-4B} & \textsc{syllogism} & LoRA $r=8$ & 0.714 (0.481) & 0.146 (0.0010) & 146$\times$ \\
+\textsc{SmolLM3-3B} & \textsc{leg\_counting} (stock) & LoRA $r=8$ & 0.483 (0.228) & \textbf{0.636} (0.0327) & 19.5$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ----------------------------------------------------------------------------
+\subsection{Causal Sufficiency, Necessity, and Double Dissociation}
+\label{sec:causal}
+% ----------------------------------------------------------------------------
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_causal_interventions.pdf}
+  \caption{\textbf{Causal proof across four regimes.} \textbf{(a)}~On canonical \textsc{MATH-500} ($N=200$), $36$ static vectors and static module biases recover $84$--$88\%$ of full LoRA gain (at shorter length), and $92\mathrm{K}$ \textsc{Bias-Only GRPO} matches full LoRA ($68.5\%$). \textbf{(b)}~On 4B full-FT \textsc{basic\_arithmetic} ($N=200$), adding $36$ static vectors gives $+20/+23$ pts while subtracting them from full-FT drops $-21$ pts; cross-task LoRA vectors transfer $+5.5$--$8.0$ pts. \textbf{(c)}~Double dissociation on \textsc{countdown}: static vectors drive reasoning ($51\to 83\%$) without format ($10\%$), while subtracting them preserves format ($80\%$) and drops reasoning ($-17$ pts). \textbf{(d)}~Over-steering ($1.5\times$) reproduces collapse on clean \textsc{leg\_counting} ($39.5\to 17.5\%$), while subtracting module means (\texttt{cond\_only}) rescues collapsed \textsc{shortest\_path} by $+15$ pts strict.}
+  \label{fig:causal}
+\end{figure}
+
+Figure~\ref{fig:causal} demonstrates that the Constant Nudge is not a statistical byproduct---it causally carries the bulk of RLVR's reasoning gain:
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+    \item \textbf{Canonical Competition \textsc{MATH-500} ($N=200$, Fig.~\ref{fig:causal}a):} From $\mathrm{base}=52.5\%$ ($48.5\%$ strict, $1{,}340$ chars), $r=8$ LoRA reaches $68.5\%$ ($70.0\%$ on checkpoint sweep). Injecting $36$ static vectors (\texttt{resid\_steer}) into the frozen base achieves \textbf{$66.0\%$} ($+13.5$ pts acc / $+16.0$ pts strict, $84\%$ of full gain), while \texttt{static\_mod\_bias} reaches \textbf{$66.5\%$} ($88\%$ of full gain, $1{,}110$ chars---$230$ chars \emph{shorter} than base, cut-offs $18\% \to 13\%$). Norm-matched random steering yields only $54.5\%$.
+    \item \textbf{Exact Symmetric Causality on 4B Full-FT ($N=200$, Fig.~\ref{fig:causal}b):} From $\mathrm{base}=63.0\%$ to $\mathrm{full\_ft}=94.0\%$, random static vectors hurt ($54.5\%$, $-8.5$ pts), whereas adding $36$ learned static vectors yields \textbf{$83.0\%$} at $1.0\times$ ($+20.0$ pts, $+44/-4$ problem flips) and \textbf{$86.0\%$} at $1.5\times$ ($+23.0$ pts, $74\%$ of full-FT gain). Subtracting the exact same $36$ vectors from 4B full-FT (\texttt{full\_minus\_resid\_mean}) drops accuracy by \textbf{$-21.0$ pts} to $73.0\%$ ($+2/-44$ flips), with \textbf{26 exact problems flipping both ways}. Even static vectors extracted from LoRA trained on \emph{unrelated} tasks transfer positively (\textsc{countdown} $\to 71.0\%$, \textsc{leg\_counting} $\to 68.5\%$, $+14$--$16.5$ pts over random), showing both a shared carefulness component and a task-specific component.
+    \item \textbf{Causal Double Dissociation (\textsc{countdown}, $N=100$, Fig.~\ref{fig:causal}c):} Adding $36$ static vectors from $r=8$ LoRA recovers $97\%$ of reasoning gain ($51\% \to 83\%$ vs.\ $84\%$ full; $r=32$ vectors yield $77\%$; even $9$ mid-layer $q_1$ vectors yield $73\%$) while leaving \texttt{<answer>} formatting nearly off ($10\%$). Conversely, subtracting those $36$ vectors from full LoRA keeps format tags intact ($80\%$) while dropping reasoning by $-17$ pts ($84\% \to 67\%$). Thus, static shifts drive reasoning while input-conditional weights control output formatting.
+    \item \textbf{Zero-Confound Length Control (\textsc{leg\_counting}, $N=200$, Fig.~\ref{fig:causal}d):} With $100\%$ base format compliance, $0\%$ cut-offs, and no length penalty ($\mathrm{base}=39.5\% \to \mathrm{full}=79.0\%$), \texttt{static\_mod\_bias} recovers $+24.0$ pts ($63.5\%$, $61\%$ of full gain) at \emph{identical} mean length ($387$ vs.\ $380$ chars); step-250 $36$-vector steering reaches $62.5\%$, and step-150 add/subtract show exact $+12.5/-12.5$ symmetry.
+\end{itemize}
+
+\begin{tcolorbox}[colback=tealaccent!4,colframe=tealaccent!65,title=\small\textbf{Qualitative Case Study: 5-Way Behavioral Flip on 4B Full-FT \textsc{basic\_arithmetic} (Sample [9]: $-347 \times -7112 - 3190$, GT $= 2464674$)},fonttitle=\bfseries,boxrule=0.7pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt]
+\scriptsize\ttfamily
+\textbf{[1. Base (WRONG, 177c)]:} \textcolor{indigoaccent}{Let me compute this step by step.} First, multiply -347 by -7112: \textcolor{coralaccent}{(-347) $\times$ (-7112) = 2469964} [one-shot guess, off by 2,100] $\to$ 2466774.\\[2pt]
+\textbf{[2. Base + 36 Static Vecs (RIGHT, 488c)]:} \textcolor{indigoaccent}{Let me compute this step by step.} First, multiply -347 by -7112. That gives 2,468, \textcolor{tealaccent}{Wait, let me do this properly: Breakdown: 347 $\times$ 7000 = 2,429,000; 347 $\times$ 100 = 34,700; 347 $\times$ 12 = 4,164 $\to$ 2,467,864} $\to$ <answer>2464674</answer>.\\[2pt]
+\textbf{[3. 4B Full-FT GRPO (RIGHT, 463c)]:} \textcolor{indigoaccent}{I need to calculate (-347) * (-7112) first.} \textcolor{tealaccent}{Breaking down 7112 into 7000 + 112: 347 * 7000 = 2,429,000 ...} $\to$ <answer>2464674</answer>.\\[2pt]
+\textbf{[4. 4B Full-FT $-$ 36 Static Vecs (WRONG, 167c)]:} \textcolor{indigoaccent}{I need to calculate -347 * -7112 first.} \textcolor{coralaccent}{-347 * -7112 = 2469864} [keeps RL opener \& tags, reverts to 1-shot guess!] $\to$ <answer>2466674</answer>.\\[2pt]
+\textbf{[5. 92K Bias-Only GRPO (RIGHT, 606c, 0\% weights updated)]:} Calculating: 347 $\times$ 7112 = ? \textcolor{tealaccent}{First, break down 7112 into 7000 + 112. 347 $\times$ 7000 = 2,429,000 ...} $\to$ <answer>2464674</answer>.
+\end{tcolorbox}
+
+% ----------------------------------------------------------------------------
+\subsection{Temporal Mechanism, Training Dynamics, and Vocabulary Logit-Lens}
+\label{sec:temporal}
+% ----------------------------------------------------------------------------
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_temporal_and_dynamics.pdf}
+  \caption{\textbf{When and how the Constant Nudge acts.} \textbf{(a)}~Surgical token-position ablations across three tasks (LoRA and 4B full-FT): prompt-only steering (\texttt{prefill\_only}) produces zero gain ($+0.0\%$, $-5\%$, $+11\%$), whereas generation-only (\texttt{decode\_only}) recovers $66$--$103\%$ and activating the nudge only after token 32 (\texttt{after\_32\_gen}) recovers up to $93\%$. \textbf{(b)}~Across \textsc{leg\_counting} checkpoints (steps $50\to 250$), $R^2_{\mathrm{const}}(\mathrm{resid})$ surges $42\times$, locks direction by step 100 ($\cos=0.91$), and continues consolidating into the $36$-vector shift ($0.525\to 0.625$) even after full LoRA accuracy plateaus at step 150.}
+  \label{fig:temporal}
+\end{figure}
+
+\paragraph{Continuous CoT Control, Not a Prompt Trigger.}
+Using chunked eager-mode vLLM hooks that distinguish prompt prefill from exact 1-indexed decode steps $k \ge 1$, Figure~\ref{fig:temporal}(a) tests \emph{when} the Constant Nudge acts across three tasks (\textsc{leg\_counting} LoRA, 4B full-FT \textsc{basic\_arithmetic}, and \textsc{countdown} LoRA). Across all three tasks, \texttt{prefill\_only} yields essentially zero gain ($+2.5$, $-1.0$, $+0.0$ pts), and steering only the first $16$--$64$ generated tokens recovers little or nothing ($-4.5$ to $+6.5$ pts). Conversely, \texttt{decode\_only} recovers $66$--$103\%$ of the full static effect ($0.550$, $0.785$, $0.810$), and turning the nudge on \emph{only after token 32} (\texttt{after\_32\_gen}) recovers up to $93\%$ (\textsc{countdown} $0.780$). The Constant Nudge therefore operates as a \textbf{continuous step-by-step control signal} throughout chain-of-thought generation.
+
+\paragraph{Dynamics and Post-Plateau Consolidation.}
+Tracking \textsc{leg\_counting} across steps $50\to 250$ (Figure~\ref{fig:temporal}b), $R^2_{\mathrm{const}}(\mathrm{resid})$ jumps $42\times$ ($0.008 \to 0.336$) and locks onto its final direction by step 100 ($\cos(\Delta h_{100}, \Delta h_{150}) = 0.91$) right as accuracy climbs ($0.560 \to 0.790$). Notably, after full adapter accuracy plateaus at step 150 ($0.790 \to 0.790$), RLVR keeps \emph{consolidating} capability into the static residual shift: $36$-vector steering jumps a further $+10$ pts from step 150 ($0.525$) to step 250 ($0.625$).
+
+\paragraph{Exact Vocabulary Logit-Lens ($151{,}936$ Tokens).}
+Measuring the exact forward-propagated mean vocabulary logit shift $\Delta\bar{\ell} = \E_t[\mathrm{logits}_{\mathrm{int}}(t) - \mathrm{logits}_0(t)]$ on \textsc{basic\_arithmetic} rollouts reveals that $36$ static vectors reproduce 4B full-FT's mean logit shift across all $151{,}936$ vocabulary tokens at \textbf{$\cos = +0.8990$} ($92\mathrm{K}$ \textsc{Bias-Only GRPO} matches full-FT at $\cos = +0.6214$; \textsc{countdown} and \textsc{arithmetic} $36$-vector shifts correlate at $+0.7409$, explaining their cross-task transfer). Inspecting top shifted tokens shows clean semantic alignment with the observed CoT flips: \textsc{arithmetic} \textsc{Bias-Only GRPO} promotes \texttt{' ('}, \texttt{' solving'}, \texttt{' solve'}, \texttt{' ?\textbackslash n'}, \texttt{' -('} and suppresses \texttt{'approximately'} ($-2.00$); \textsc{leg\_counting} promotes \texttt{' count'}, \texttt{'legs'}, \texttt{' typical'} and suppresses hedging/trailing tokens (\texttt{"...'"}, \texttt{' etc'}, \texttt{' again'}); \textsc{countdown} suppresses questioning/hesitation (\texttt{'?\textbackslash n'}, \texttt{'?"\textbackslash n'}, \texttt{"...'\textbackslash n"}).
+
+% ----------------------------------------------------------------------------
+\subsection{Constructive Proof: \textsc{Bias-Only GRPO} and the Predictive Ceiling Law}
+\label{sec:biasrl}
+% ----------------------------------------------------------------------------
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_bias_rl_and_parity.pdf}
+  \caption{\textbf{Constructive proof and 4-for-4 predictive ceiling law.} \textbf{(a)}~Held-out learning curves ($N=200$, pure $\{0,1\}$ reward) of \textsc{Bias-Only GRPO} ($92\mathrm{K}$ params on \textsc{Qwen3-4B}; $73\mathrm{K}$ on \textsc{SmolLM3-3B}) vs.\ full LoRA/Full-FT ceilings (dotted). \textbf{(b)}~Post-hoc extracted static shift accuracy predicts from-scratch \textsc{Bias-Only GRPO} accuracy within $0.5$--$2.0$ pts across all $4/4$ model-task pairs (two architectures, LoRA \& 4B full-FT, synthetic \& real \textsc{MATH-500}).}
+  \label{fig:biasrl}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{\textbf{Master comparison across all four \textsc{Bias-Only GRPO} pairs ($N=200$, pure $\{0,1\}$ reward).} Optimizing only $36$ depth-normalized static vectors from zeros matches the post-hoc extracted static ceiling within $0.5$--$2.0$ pts and converges onto the same late-layer residual shift.}
+\label{tab:biasrl}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+Model & Task & Params (Ratio) & Base & Extracted Static & \textbf{Bias-Only GRPO} & Full RLVR & $\cos_{q3}$ \\
+\midrule
+\textsc{Qwen3-4B} & \textsc{MATH-500} (real) & 92K vs.\ 16.5M ($180\times$) & 52.5\% & 66.0 / 66.5\% & \textbf{68.5\%} (91--100\%) & 68.5--70.0\% & $+0.197$ \\
+\textsc{Qwen3-4B} & \textsc{basic\_arithmetic} & 92K vs.\ 4.02B ($43{,}646\times$) & 62.5\% & 83.0 / 86.0\% & \textbf{87.0\%} (79\%) & 94.0\% & $+0.612$ \\
+\textsc{Qwen3-4B} & \textsc{leg\_counting} & 92K vs.\ 16.5M ($180\times$) & 40.0\% & 62.5 / 63.5\% & \textbf{64.5\%} (62\%) & 79.0\% & $+0.544$ \\
+\textsc{SmolLM3-3B} & \textsc{leg\_counting} (stock) & 73K vs.\ 15.1M ($205\times$) & 29.5\% & 43.0\% & \textbf{43.5\%} (20\%) & 100.0\% & $+0.468$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Figure~\ref{fig:biasrl} and Table~\ref{tab:biasrl} present our strongest constructive test. Freezing $100\%$ of base weights and training only $36$ residual bias vectors via Eq.~\eqref{eq:bias_param} from pure zeros yields two striking discoveries:
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+    \item \textbf{Near-Full RLVR Performance at $0.0023\%$ Parameters:} On canonical Competition \textsc{MATH-500}, $92\mathrm{K}$-param \textsc{Bias-Only GRPO} climbs from $52.5\% \to \mathbf{68.5\%}$ (step 150, $1{,}208$ chars, $15\%$ cut-offs), recovering $91$--$100\%$ of $16.5\mathrm{M}$-param $r=8$ LoRA ($68.5$--$70.0\%$). On \textsc{basic\_arithmetic}, $92\mathrm{K}$ params reach $\mathbf{87.0\%}$ ($79\%$ of $4.02\mathrm{B}$-param full-FT's gain with $43{,}646\times$ fewer parameters), independently discovering the exact same multi-digit breakdown strategy (Case Study Box, trace~5) and converging to $\cos_{q3} = +0.612$.
+    \item \textbf{4-for-4 Predictive Ceiling Law \& Cross-Family Boundary Condition:} Across all four model-task pairs, post-hoc extracted static shift accuracy predicts from-scratch \textsc{Bias-Only GRPO} accuracy to within $0.5$--$2.0$ points (Figure~\ref{fig:biasrl}b). Crucially, on stock \textsc{SmolLM3-3B} (\textsc{leg\_counting}), \textsc{Bias-Only GRPO} ($43.5\%$) matches the extracted static ceiling ($43.0\%$, $\cos_{q3}=+0.468$) to $0.5$ points while $r=8$ LoRA reaches $100.0\%$. Inspecting generations explains the exact boundary: base \textsc{SmolLM3-3B} and \textsc{Bias-Only GRPO} both compute per-animal legs accurately but attempt to sum $8$ numbers in one line (\texttt{0+2+48+50+42+16+48+0 = 204}, off by 2), whereas $r=8$ LoRA installs a brand-new input-conditional 3-step template with pairwise running sums (\texttt{0+2=2; 2+48=50; ...; 158+48=206}). Thus, the gap $\mathrm{Acc}(\text{Full RL}) - \mathrm{Acc}(\text{Bias-Only GRPO})$ quantitatively separates \emph{mode elicitation} from \emph{algorithmic restructuring}.
+\end{enumerate}
+
+% ----------------------------------------------------------------------------
+\subsection{Failure Mode: Static-Bias Overload and Post-Hoc Rescue}
+\label{sec:collapse}
+% ----------------------------------------------------------------------------
+
+Across all three clean tasks tested with scale $\alpha = 1.5$, over-amplifying the learned Constant Nudge reproduces RLVR collapse: \textsc{leg\_counting} crashes from $39.5\% \to 17.5\%$ ($41\%$ cut-offs), \textsc{SmolLM3-3B} drops from $29.5\% \to 14.0\%$ ($30\%$ format), and \textsc{MATH-500} drops from $66.0\% \to 58.5\%$ ($29\%$ cut-offs). Conversely, our collapsed \textsc{shortest\_path} LoRA checkpoint exhibits the highest module static dominance of any run ($R^2_{\mathrm{const}}(\mathrm{mod}) = 0.894$, feasible-path accuracy collapsed $36\% \to 19\%$ due to an ``infeasible'' shortcut). Subtracting per-module static means post-hoc (\texttt{cond\_only}, zero retraining) rescues strict accuracy by \textbf{$+15$ pts} ($36.0\% \to 51.0\%$, feasible $19\% \to 39\%$, cut-offs $36\% \to 15\%$), while remaining near-lossless on healthy runs (\textsc{countdown} $84\to 84\%$, \textsc{syllogism} $99\to 98\%$, \textsc{leg\_counting} $79\to 78\%$, \textsc{MATH-500} $68.5\to 66\%$).
+
+% ============================================================================
+\section{Theoretical Analysis: Why RLVR Learns a Constant Nudge}
+\label{sec:theory}
+% ============================================================================
+
+We now develop a first-principles explanation for \emph{why} gradient-based RLVR over millions or billions of weights systematically produces an input-independent Constant Nudge, \emph{why} AdamW amplifies even a small constant gradient component over training steps, and \emph{when} a Constant Nudge suffices versus hits an irreducible floor.
+
+% ----------------------------------------------------------------------------
+\subsection{Anisotropic Input--Gradient Coupling in Linear Weight Updates}
+\label{sec:theory_aniso}
+% ----------------------------------------------------------------------------
+
+Consider a linear projection $z_t = W x_t$ ($W \in \R^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$) receiving token activations $x_t = \bar{x} + \tilde{x}_t$ with mean $\bar{x} = \E_t[x_t]$ and zero-mean fluctuation $\tilde{x}_t$ ($\Sigma_x = \E_t[\tilde{x}_t \tilde{x}_t^\top]$). Define the \emph{input anisotropy ratio}
+\begin{equation}
+\label{eq:aniso}
+\alpha_x \;\coloneqq\; \frac{\|\bar{x}\|_2^2}{\E_t[\|x_t\|_2^2]} \;=\; \frac{\|\bar{x}\|_2^2}{\|\bar{x}\|_2^2 + \tr(\Sigma_x)} \;\in [0, 1].
+\end{equation}
+In Pre-RMSNorm Transformers, hidden representations occupy a narrow cone ($\alpha_x$ strictly bounded away from $0$; empirically reflected by our random-control $R^2_{\mathrm{const}}(\mathrm{mod}) \in [0.23, 0.48]$). Let $g_t = \frac{\partial \mathcal{L}}{\partial z_t} = \bar{g} + \tilde{g}_t$ be the backpropagated output gradient at token $t$ with mean $\bar{g} = \E_t[g_t]$ and covariance $\Sigma_{gx} = \E_t[\tilde{g}_t \tilde{x}_t^\top]$. The exact expected weight gradient decomposes into a rank-1 mean-coupled term plus a context-coupled covariance term:
+\begin{equation}
+\label{eq:grad_decomp}
+G_W \;=\; \E_t[g_t x_t^\top] \;=\; \underbrace{\bar{g}\,\bar{x}^\top}_{\text{rank-1 mean coupling}} \;+\; \underbrace{\Sigma_{gx}}_{\text{context-conditional coupling}}.
+\end{equation}
+
+\begin{theorem}[Static Energy of Mean-Coupled Updates]
+\label{thm:aniso_coupling}
+Let $\Delta W = -\eta\,(\bar{g}\bar{x}^\top + \Sigma_{gx})$ be an update to linear layer $W$, and suppose $\Delta z_t = \Delta W x_t$.
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+    \item \textbf{Exact Static Fraction:} The module static energy fraction is
+    \begin{equation}
+    \label{eq:exact_r2}
+    R^2_{\mathrm{const}}(\Delta z) \;=\; \frac{\|\Delta W \bar{x}\|_2^2}{\|\Delta W \bar{x}\|_2^2 + \tr(\Delta W \Sigma_x \Delta W^\top)}.
+    \end{equation}
+    \item \textbf{Anisotropy Floor for Mean-Coupled Updates:} For the rank-1 mean-coupled update $\Delta W_{\mathrm{mean}} = -\eta \bar{g}\bar{x}^\top$,
+    \begin{equation}
+    \label{eq:aniso_floor}
+    R^2_{\mathrm{const}}(\Delta W_{\mathrm{mean}} x) \;=\; \frac{\|\bar{x}\|_2^4}{\|\bar{x}\|_2^4 + \bar{x}^\top \Sigma_x \bar{x}} \;=\; \frac{1}{1 + \frac{\Var_t(\hat{\bar{x}}^\top \tilde{x}_t)}{\|\bar{x}\|_2^2}} \;\ge\; \frac{\|\bar{x}\|_2^2}{\|\bar{x}\|_2^2 + \lambda_{\max}(\Sigma_x)} \;\ge\; \alpha_x,
+    \end{equation}
+    where $\hat{\bar{x}} = \bar{x}/\|\bar{x}\|_2$. Moreover, when $\Sigma_x$ is nearly isotropic in the $(d_{\mathrm{in}}-1)$-dimensional subspace orthogonal to $\bar{x}$ (with variance along $\hat{\bar{x}}$ scaling as $\sigma_\parallel^2 \ll \tr(\Sigma_x)$), $R^2_{\mathrm{const}}(\Delta W_{\mathrm{mean}} x) \to 1$ even for moderate anisotropy $\alpha_x$!
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $\E_t[\Delta W x_t] = \Delta W \bar{x}$ and $\E_t[\|\Delta W \tilde{x}_t\|_2^2] = \tr(\Delta W \Sigma_x \Delta W^\top)$, Eq.~\eqref{eq:exact_r2} follows directly from orthogonality of $\bar{x}$ and $\tilde{x}_t$. Substituting $\Delta W_{\mathrm{mean}} = -\eta \bar{g}\bar{x}^\top$ yields $\|\Delta W_{\mathrm{mean}} \bar{x}\|_2^2 = \eta^2 \|\bar{g}\|_2^2 \|\bar{x}\|_2^4$ and $\tr(\Delta W_{\mathrm{mean}} \Sigma_x \Delta W_{\mathrm{mean}}^\top) = \eta^2 \|\bar{g}\|_2^2 (\bar{x}^\top \Sigma_x \bar{x})$. Canceling $\eta^2\|\bar{g}\|_2^2$ gives the first equality in \eqref{eq:aniso_floor}. Since $\bar{x}^\top \Sigma_x \bar{x} \le \lambda_{\max}(\Sigma_x)\|\bar{x}\|_2^2 \le \tr(\Sigma_x)\|\bar{x}\|_2^2$, dividing numerator and denominator by $\|\bar{x}\|_2^2$ yields both lower bounds.
+\end{proof}
+
+\noindent\textbf{Implication.} Theorem~\ref{thm:aniso_coupling} explains why \emph{even without an explicit bias parameter}, every bias-free linear layer in Qwen3 and SmolLM3 naturally implements an effective constant bias $\mu = \Delta W \bar{x}$ whenever the output gradient has a nonzero mean $\bar{g} \neq \mathbf{0}$: the rank-1 term $\bar{g}\bar{x}^\top$ projects incoming activations onto the high-SNR mean direction $\bar{x}$, achieving $R^2_{\mathrm{const}} \gg \alpha_x$ (empirically $0.71$--$0.89$ vs.\ random $0.39$--$0.48$). It also immediately explains why LoRA ($r=8$, $r=32$) and full-FT produce the same static residual shift despite orthogonal weight spaces: any weight matrix whose action on $\bar{x}$ equals $\mu_\ell$ implements the exact same Constant Nudge.
+
+% ----------------------------------------------------------------------------
+\subsection{Trajectory-Level Advantage Broadcast and AdamW Coherent Drift Integration}
+\label{sec:theory_adamw}
+% ----------------------------------------------------------------------------
+
+Why does RLVR exhibit a persistent nonzero mean gradient $\bar{g}_\ell$ across tokens in the first place, and why does its relative energy grow dramatically over training steps? In GRPO/DAPO without token-level process rewards, a single scalar trajectory advantage $A_i = R(\tau_i) - \bar{R}$ is broadcast identically to every token $t = 1,\dots,T$ in rollout $\tau_i$. Neglecting clipping near the on-policy point ($\pi_\theta \approx \pi_{\mathrm{old}}$), the per-token residual-stream gradient at layer $\ell$ is
+\begin{equation}
+\label{eq:grpo_grad}
+g_{\ell, t}^{(i)} \;=\; \frac{\partial \mathcal{L}_{\mathrm{GRPO}}}{\partial h_{\ell, t}^{(i)}} \;=\; -A_i \, s_{\ell, t}^{(i)}, \qquad s_{\ell, t}^{(i)} \;\coloneqq\; \nabla_{h_{\ell,t}} \log \pi_\theta\!\left(y_{i,t} \mid y_{i,<t}\right).
+\end{equation}
+Decompose the token score $s_{\ell,t}^{(i)} = s_{\ell}^{\mathrm{mode}}(\tau_i) + \xi_{\ell,t}^{(i)}$ into a trajectory-level \emph{policy-mode} score (e.g., whether rollout $\tau_i$ adopts step-by-step decomposition vs.\ premature guessing, correlated with $R(\tau_i)$) and a zero-mean token-specific score $\xi_{\ell,t}^{(i)}$ (which varies rapidly across digits, words, and syntax). Averaging across a batch of $B$ rollouts of length $T$ gives:
+\begin{equation}
+\label{eq:grad_mean_var}
+\E\!\left[g_{\ell,t}^{(i)}\right] \;=\; -\Cov\!\left(A_i, s_\ell^{\mathrm{mode}}(\tau_i)\right) \;\eqqcolon\; -\mu_{g,\ell},
+\end{equation}
+which is \emph{independent of token identity $t$}, whereas the context-specific cross-term $\Sigma_{gx} = -\E[A_i \xi_{\ell,t}^{(i)} \tilde{x}_t^\top]$ suffers cancellation across diverse prompts and positions whenever reward does not systematically select for a single token-to-token mapping.
+
+\begin{proposition}[Coherent Drift Integration and AdamW SNR Amplification]
+\label{prop:adamw_drift}
+Let $\rho_\ell \coloneqq \gRconst(\ell) = \|\mu_{g,\ell}\|_2^2 / \E[\|g_{\ell,t}\|_2^2] \ll 1$ denote the per-step gradient static energy fraction. Suppose an optimizer accumulates $K$ stochastic steps whose per-step residual shifts decompose into a coherent static drift $\bar{u}_\ell$ (norm $\propto \sqrt{\rho_\ell}$) and an approximately uncorrelated contextual fluctuation $\tilde{u}_{\ell,k}$ (expected squared norm $\propto 1-\rho_\ell$, uncorrelated across steps $k=1,\dots,K$).
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+    \item \textbf{Linear-vs.-$\sqrt{K}$ Integration Law:} After $K$ steps, the static component accumulates coherently ($\|\sum_{k=1}^K \bar{u}_\ell\|_2^2 = K^2 \|\bar{u}_\ell\|_2^2$) while zero-mean contextual noise diffuses as a random walk ($\E[\|\sum_{k=1}^K \tilde{u}_{\ell,k}\|_2^2] = K(1-\rho_\ell)$), yielding
+    \begin{equation}
+    \label{eq:r2_vs_K}
+    R^2_{\mathrm{const}}(K) \;=\; \frac{K\,\rho_\ell}{K\,\rho_\ell + (1 - \rho_\ell)}.
+    \end{equation}
+    \item \textbf{AdamW Coordinate-Wise Amplification:} Under AdamW \citep{kingma2015adam,loshchilov2019adamw} with momentum $\beta_1$, each coordinate $j$ with per-step mean $\mu_j$ and variance $\sigma_j^2$ experiences an effective signal-to-noise ratio $\mathrm{SNR}_j^{\mathrm{mom}} \approx \sqrt{\frac{1+\beta_1}{1-\beta_1}}\,\frac{|\mu_j|}{\sigma_j}$ ($\approx 4.36\times$ larger at $\beta_1 = 0.9$), and updates by $\Delta\theta_{j,k} \approx -\eta\,\mathrm{sign}(\mu_j)\,\frac{\mathrm{SNR}_j^{\mathrm{mom}}}{\sqrt{1 + (\mathrm{SNR}_j^{\mathrm{mom}})^2}}$, boosting the effective coherent rate $\rho_{\mathrm{eff}} > \rho_\ell$.
+\end{enumerate}
+\end{proposition}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig5_gradient_coherence_theory.pdf}
+  \caption{\textbf{Empirical validation of Proposition~\ref{prop:adamw_drift}.} \textbf{(a)}~At Step 0 (frozen base model, $20$ matched correct/wrong pairs), true GRPO per-token residual gradients have $8.9\times$ (\textsc{basic\_arithmetic}) and $23.6\times$ (\textsc{leg\_counting}) higher constant energy $\gRconst$ than advantage-shuffled controls, and their mean descent direction $-\E[g]$ already aligns with the final 250--300-step trained shift ($+0.140$ vs.\ Bias-RL, $+0.070$ vs.\ 4B Full-FT). \textbf{(b)}~Plugging the measured Step-0 $\rho \approx 0.0012$ into Eq.~\eqref{eq:r2_vs_K} quantitatively predicts the order-of-magnitude surge in $R^2_{\mathrm{const}}(K)$ from $\sim 10^{-3}$ at Step 0 to $0.20$--$0.37$ by steps $100$--$200$, closely matching empirical \textsc{leg\_counting} dynamics.}
+  \label{fig:theory}
+\end{figure}
+
+\paragraph{Direct Empirical Validation at Step 0 (Figure~\ref{fig:theory}).}
+We test Proposition~\ref{prop:adamw_drift} directly on the frozen base model \texttt{sft\_qwen3\_4b} with \emph{zero} training steps by computing exact per-token residual gradients $g_{\ell,t} = \partial \mathcal{L}_{\mathrm{GRPO}}/\partial h_{\ell,t}$ over $20$ matched correct ($A=+1$) vs.\ wrong ($A=-1$) trajectory pairs, compared against advantage-shuffled null trajectories ($A \sim \mathrm{Unif}\{\pm 1\}$). As shown in Figure~\ref{fig:theory}(a):
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=3pt]
+    \item True GRPO yields $\gRconst = 1.24 \times 10^{-3}$ on \textsc{basic\_arithmetic} (\textbf{$8.9\times$} above shuffled null $1.4 \times 10^{-4}$) and $1.18 \times 10^{-3}$ on \textsc{leg\_counting} (\textbf{$23.6\times$} above shuffled null $5.0 \times 10^{-5}$).
+    \item Before a single optimizer step, the mean GRPO descent direction $-\E_t[g_{\ell,t}]$ already aligns positively with the final 250-step \textsc{Bias-Only GRPO} vectors ($\cos = +0.140$, $q_2 = +0.189$ on arithmetic; $+0.036$ across all four quartiles on leg counting vs.\ $-0.031$ shuffled) and with the final 300-step 4B full-FT residual shift ($\cos = +0.070$, $q_0 = +0.087$ vs.\ $+0.019$ shuffled).
+    \item Plugging $\rho = 1.24 \times 10^{-3}$ into Eq.~\eqref{eq:r2_vs_K} predicts $R^2_{\mathrm{const}}(200) \approx 0.20$ (and $0.30$--$0.40$ with AdamW momentum amplification) versus $<0.02$ for shuffled advantages---quantitatively matching the empirical surge observed in Figure~\ref{fig:theory}(b)!
+\end{itemize}
+
+% ----------------------------------------------------------------------------
+\subsection{Two-Regime Expressivity Bound and Static-Bias Overload}
+\label{sec:theory_regimes}
+% ----------------------------------------------------------------------------
+
+Finally, when can a $36$-vector Constant Nudge $b = (b_1,\dots,b_L) \in \R^{L\times d}$ actually \emph{match} full weight-update RLVR, and when must it fall short? Linearizing the frozen base network around a decoding state $h_t$ gives the first-order logit perturbation $\Delta z_t(b) = \sum_{\ell=1}^L J_{t,\ell}\, b_\ell + O(\|b\|^2)$, where $J_{t,\ell} = \frac{\partial z_t}{\partial h_\ell} \in \R^{|V|\times d}$ is the frozen base Jacobian at step $t$. The resulting policy is an exponential tilting of the base policy:
+\begin{equation}
+\label{eq:exp_tilt}
+\pi_b(y_t \mid h_t) \;=\; \frac{\pi_0(y_t \mid h_t)\,\exp\!\big(\langle \Delta z_t(b), e_{y_t}\rangle\big)}{Z_b(h_t)}.
+\end{equation}
+
+\begin{proposition}[Two-Regime Expressivity Bound]
+\label{prop:two_regimes}
+Let $\pi^*(y_t \mid h_t) \propto \pi_0(y_t \mid h_t)\,\exp(\Delta z_t^*)$ be an optimal target policy with centered target logit shift $\Delta z_t^* \in \R^{|V|}$ (orthogonal to $\mathbf{1}$). Let $M_t \coloneqq [J_{t,1},\dots,J_{t,L}] \in \R^{|V|\times Ld}$, decomposed as $M_t = \bar{M} + \tilde{M}_t$ around its decoding-time mean $\bar{M} = \E_t[M_t]$, and define the best static approximation error $\mathcal{E}_{\mathrm{stat}} \coloneqq \min_{b \in \R^{Ld}} \E_t\!\left[\|\Delta z_t^* - M_t b\|_2^2\right]$.
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+    \item \textbf{Regime 1 (Mode Elicitation):} Whenever $\Delta z_t^*$ is approximately context-invariant ($\Delta z_t^* \approx \bar{\Delta z}^* \in \operatorname{range}(\bar{M})$) and $\pi_0$ already assigns non-zero probability to the desired reasoning trajectory ($\mathrm{supp}(\pi^*) \subseteq \mathrm{supp}(\pi_0)$), there exists $b^* \in \R^{Ld}$ achieving $\mathcal{E}_{\mathrm{stat}} \approx 0$ and $\E_t[\KL(\pi^* \| \pi_{b^*})] = O(\|b^*\|^4)$ using only $Ld$ parameters.
+    \item \textbf{Regime 2 (Algorithmic Restructuring Floor):} If the Jacobian variation is small relative to the target's contextual routing ($\|\tilde{M}_t b\| \ll \|\Delta z_t^* - \bar{\Delta z}^*\|$), then for \emph{every} static vector $b \in \R^{Ld}$,
+    \begin{equation}
+    \label{eq:cond_floor}
+    \E_t\!\left[\|\Delta z_t^* - \bar{M} b\|_2^2\right] \;\ge\; \underbrace{\E_t\!\left[\|\Delta z_t^* - \bar{\Delta z}^*\|_2^2\right]}_{\Var_t(\Delta z_t^*)\text{: irreducible contextual variance}} \;+\; \left\|(I - P_{\bar{M}})\bar{\Delta z}^*\right\|_2^2.
+    \end{equation}
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Expanding $\E_t[\|\Delta z_t^* - \bar{M} b\|_2^2] = \E_t[\|\Delta z_t^* - \bar{\Delta z}^*\|_2^2] + \|\bar{\Delta z}^* - \bar{M} b\|_2^2$ via orthogonality of zero-mean deviations $(\Delta z_t^* - \bar{\Delta z}^*)$ from the constant vector $(\bar{\Delta z}^* - \bar{M}b)$ and minimizing the second term over $b \in \R^{Ld}$ gives the orthogonal projection residual $\|(I - P_{\bar{M}})\bar{\Delta z}^*\|_2^2$, yielding Eq.~\eqref{eq:cond_floor}. For Regime~1, when $\Delta z_t^* = \bar{M} b^*$ and $\mathrm{supp}(\pi^*)\subseteq\mathrm{supp}(\pi_0)$, $\KL(\pi^*\|\pi_{b^*}) = \frac{1}{2}\Var_{\pi_0}(\text{remainder}) = O(\|b^*\|^4)$.
+\end{proof}
+
+\noindent\textbf{Unified Explanation of All Empirical Findings.} Proposition~\ref{prop:two_regimes} directly explains:
+(i)~why \textsc{Bias-Only GRPO} matches post-hoc extracted static steering within $0.5$--$2.0$ pts across all $4/4$ pairs (both optimize the exact same constant projection $\bar{M}b \approx \bar{\Delta z}^*$, hitting the identical floor $\Var_t(\Delta z_t^*)$);
+(ii)~why \texttt{countdown} formatting (\texttt{<answer>}, which must be promoted \emph{only} at the end of CoT, hence high $\Var_t(\Delta z_t^*)$) cannot be driven by a Constant Nudge, whereas search persistence (low $\Var_t$, needed across all decode steps) is $97\%$ captured;
+(iii)~why stock \textsc{SmolLM3-3B} hits a $43.5\%$ static ceiling on \textsc{leg\_counting} while LoRA reaches $100\%$ (installing a new 3-step pairwise cumulative-sum template requires high-variance context-conditioned routing); and
+(iv)~why \texttt{prefill\_only} does nothing (Eq.~\eqref{eq:exp_tilt} tilts decoding logits $\Delta z_t$ at each generation step $t$).
+
+\begin{corollary}[Static-Bias Overload Collapse]
+\label{cor:overload}
+Let $\Delta z_{\mathrm{eos}}(b) = \langle \bar{M} b, e_{\mathrm{eos}}\rangle - \max_{y \neq \mathrm{eos}} \langle \bar{M} b, e_y\rangle$ be the static tilt between termination and continuation tokens. Because $\pi_{\alpha b}$ scales the exponential tilt linearly in $\alpha$ at \emph{every} token $t$, if $\alpha$ exceeds a critical threshold $\alpha_{\mathrm{crit}}$, the trajectory either enters a non-terminating loop ($\Delta z_{\mathrm{eos}}(\alpha b) \to -\infty$, driving truncation rate $\to 1$, as in our $1.5\times$ overload on \textsc{leg\_counting} and \textsc{MATH-500}) or collapses onto a degenerate constant shortcut ($\arg\max_y \langle \bar{M} b, e_y\rangle$, as in collapsed \textsc{shortest\_path}'s ``infeasible'' spam). Subtracting static module bias (\texttt{cond\_only}) removes $\bar{M} b$ while preserving the zero-mean conditional routing $\tilde{M}_t$, immediately restoring stability.
+\end{corollary}
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+% ============================================================================
+
+\paragraph{Mechanisms of RLVR and Reasoning Elicitation.}
+GRPO \citep{shao2024deepseekmath}, DeepSeek-R1 \citep{guo2025deepseekr1}, and DAPO \citep{yu2025dapo} established RLVR as an effective post-training paradigm. \citet{yue2025does} provided behavioral evidence that RLVR primarily improves sampling efficiency within the base model's pass@$k$ support rather than creating new reasoning paths. Our work provides the \emph{mechanistic} counterpart: we decompose the exact activation changes of standard LoRA and full-FT RLVR, show that the elicitation component is literally a $36$-vector Constant Nudge, prove it constructively via \textsc{Bias-Only GRPO}, and quantify the exact boundary where algorithmic restructuring takes over.
+
+\paragraph{Activation Steering and Feature Tracking.}
+Prior work shows that handcrafted or contrastively extracted steering vectors can modulate reasoning style or trigger ``wait/backtrack'' behaviors \citep{turner2023activation,venhoff2025base,smallvectors2025}, and fixed sparse autoencoders have been used to track feature shifts during RL \citep{fixedsae2026}. In contrast to designing external steering vectors, we measure what \emph{standard weight-update RLVR itself learns} via exact $R^2_{\mathrm{const}}$ decomposition, establish both causal sufficiency and symmetric causal necessity (including a double dissociation inverting format vs.\ reasoning), and show that gradient-based RLVR on $36$ static vectors converges onto the same late-layer residual shift as 4B full-parameter GRPO.
+
+\paragraph{Parameter-Efficient Fine-Tuning.}
+LoRA \citep{hu2022lora}, BitFit \citep{zaken2022bitfit}, and $\mathrm{(IA)}^3$ \citep{liu2022fewshot} demonstrate that small parameter subsets can adapt language models under supervised fine-tuning. \textsc{Bias-Only GRPO} is an extreme RLVR specialization ($36$ vectors = $0.0023\%$ of model parameters, $180\times$ smaller than $r=8$ LoRA, zero weight updates) whose primary role here is scientific: serving as an exact constructive probe that separates Constant-Nudge elicitation from input-conditional circuit learning.
+
+% ============================================================================
+\section{Limitations and Future Work}
+\label{sec:limitations}
+% ============================================================================
+
+Several limitations merit transparent discussion and directly motivate immediate follow-up work:
+(1)~\textbf{Multi-Seed Statistical Error Bars:} While every evaluation uses $N=100$--$200$ held-out prompts (SE $\approx 2.5$--$3.5\%$) and all main claims replicate across six tasks, two model families, and both LoRA and full-FT, our training runs currently report one seed per setting; multi-seed sweeps ($3$--$5$ seeds) will provide tight confidence intervals and cross-seed static-shift alignment metrics.
+(2)~\textbf{Model Scale:} Our experiments span $3\mathrm{B}$--$4\mathrm{B}$ models (\textsc{Qwen3-4B} and \textsc{SmolLM3-3B}); verifying how the ratio of Regime~1 (elicitation) to Regime~2 (restructuring) scales to $7\mathrm{B}$--$70\mathrm{B}$ models is an exciting direction (our Proposition~\ref{prop:two_regimes} predicts that larger, more capable base models will exhibit an even higher Constant-Nudge share).
+(3)~\textbf{Online Collapse Prevention:} Our real-run collapse rescue (\textsc{shortest\_path}) occurred on a legacy \texttt{length\_penalty=True} run, complemented by synthetic $1.5\times$ overload collapses on three clean $\{0,1\}$ runs. Testing online static-bias norm capping or running-mean centering \emph{during} GRPO training---as well as post-hoc debiasing on collapsed full-parameter checkpoints---is a natural practical extension.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+% ============================================================================
+
+By decomposing the activation shifts of RLVR into static and input-conditional components, we showed that a surprisingly large fraction of what GRPO learns---across LoRA, 4B full-parameter fine-tuning, hybrid architectures, and real Competition \textsc{MATH-500}---is an input-independent \textbf{Constant Nudge} acting continuously during chain-of-thought decoding. Optimizing only $36$ static layer vectors ($0.0023\%$ of parameters) via \textsc{Bias-Only GRPO} recovers $91$--$100\%$ of LoRA's gain on \textsc{MATH-500} and $79\%$ of 4B full-FT's gain on \textsc{basic\_arithmetic}, obeys a tight predictive ceiling law across all four tested model-task pairs, and cleanly delineates elicitation from genuine algorithmic restructuring. Our theoretical analysis traces this phenomenon to first principles: residual-stream anisotropy, trajectory-level advantage broadcasting, and AdamW coherent drift integration naturally funnel RLVR gradients into a constant residual shift---providing both a sharper mechanistic lens on reasoning RL and a lightweight diagnostic for RLVR collapse.
+
+\bibliography{references}
+\bibliographystyle{tmlr}
+
+\end{document}

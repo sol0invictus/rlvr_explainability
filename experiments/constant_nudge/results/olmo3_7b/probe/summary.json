@@ -1,0 +1,20 @@
+{
+  "model": "allenai/Olmo-3-1025-7B",
+  "probe": {
+    "N": 100,
+    "acc": 0.53,
+    "boxed_rate": 0.88,
+    "cutoff_rate": 0.03,
+    "mean_chars": 522.5,
+    "elapsed_s": 71.6
+  },
+  "n_layers": 32,
+  "d_model": 4096,
+  "bias_params": 131072,
+  "rms_preview": {
+    "L0": 0.05398,
+    "L16": 0.27889,
+    "L31": 1.25263,
+    "ntok": 4181
+  }
+}

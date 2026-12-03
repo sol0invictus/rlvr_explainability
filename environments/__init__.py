@@ -20,6 +20,10 @@ def load_environment(config: dict):
         from .gsm8k import GSM8KEnvironment
         return GSM8KEnvironment(config)
 
+    if name == "math":
+        from .math_env import MathEnvironment
+        return MathEnvironment(config)
+
     if name == "reasoning_gym":
         return ReasoningGymEnvironment(config)
 

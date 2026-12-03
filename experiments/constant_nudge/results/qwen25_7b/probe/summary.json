@@ -1,0 +1,33 @@
+{
+  "model": "Qwen/Qwen2.5-7B",
+  "probes": {
+    "qwen_math": {
+      "N": 100,
+      "acc": 0.5,
+      "boxed_rate": 0.74,
+      "tag_rate": 0.0,
+      "cutoff_rate": 0.05,
+      "mean_chars": 1195.0,
+      "elapsed_s": 82.0
+    },
+    "think_answer": {
+      "N": 100,
+      "acc": 0.52,
+      "boxed_rate": 0.32,
+      "tag_rate": 0.63,
+      "cutoff_rate": 0.04,
+      "mean_chars": 1170.4,
+      "elapsed_s": 60.6
+    }
+  },
+  "best_prompt": "think_answer",
+  "n_layers": 28,
+  "d_model": 3584,
+  "bias_params": 100352,
+  "rms_preview": {
+    "L0": 0.21522,
+    "L14": 1.07991,
+    "L27": 8.84998,
+    "ntok": 7764
+  }
+}

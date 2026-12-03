@@ -1,0 +1,71 @@
+# ============================================================================
+# Experiment A1: Bias-Only GRPO on leg_counting (36 static residual vectors!)
+# 92,160 trainable params (0.0023% of Qwen3-4B, ~180x fewer than r=8 LoRA)
+# Identical recipe to clean r=8 LoRA baseline (length_penalty: false, seed 43)
+# ============================================================================
+
+model:
+  name_or_path: outputs/sft_qwen3_4b
+  torch_dtype: bfloat16
+  attn_implementation: kernels-community/flash-attn2
+
+bias_rl:
+  base_rms_path: experiments/constant_nudge/results/geometry/exp_b_dynamics_pos/base_resid_rms.json
+  scale_mult: 1.0
+
+vllm:
+  enabled: true
+  mode: colocate
+  gpu_memory_utilization: 0.5
+  enable_sleep_mode: true
+  max_model_length: 1536
+
+environment:
+  name: reasoning_gym
+  task_name: leg_counting
+  samples: 5000
+  length_penalty: false
+  task_params: {}
+
+seed: 43
+
+training:
+  output_dir: experiments/constant_nudge/results/bias_rl/leg_counting_clean
+  learning_rate: 3.0e-4
+  lr_scheduler_type: constant
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  max_steps: 250
+  loss_type: dapo
+  scale_rewards: "none"
+  beta: 0.0
+  epsilon_high: 5.0
+  mask_truncated_completions: true
+  gradient_checkpointing: true
+  bf16: true
+  logging_steps: 1
+  save_strategy: steps
+  save_steps: 50
+  save_total_limit: null
+  save_only_model: true
+  dataloader_num_workers: 0
+  report_to: ["tensorboard"]
+
+generation:
+  num_generations: 8
+  generation_batch_size: 8
+  max_completion_length: 1024
+  temperature: 1.0
+  stop_strings: ["</answer>"]
+
+system_prompt: >
+  You are a helpful assistant. You must always think step-by-step. Put
+  your thinking process inside <think> and </think> tags, and put your final answer
+  inside <answer> and </answer> tags.
+
+generation_logging:
+  enabled: true
+  every_n_steps: 25
+  print_n_examples: 2

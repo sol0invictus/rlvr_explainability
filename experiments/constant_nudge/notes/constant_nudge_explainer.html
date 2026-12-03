@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>What Weight-Update RLVR Actually Learns — Visual Guide</title>
+<style>
+  :root {
+    --bg: #faf9f6;
+    --surface: #ffffff;
+    --surface-alt: #f3f1ec;
+    --border: #e3dfd7;
+    --text: #1c1917;
+    --muted: #57534e;
+    --indigo: #3730a3;
+    --indigo-soft: #eef2ff;
+    --teal: #0f766e;
+    --teal-l: #14b8a6;
+    --teal-soft: #f0fdfa;
+    --amber: #b45309;
+    --amber-soft: #fffbeb;
+    --coral: #be123c;
+    --coral-soft: #fff1f2;
+    --purple: #7e22ce;
+    --purple-soft: #faf5ff;
+    --slate: #475569;
+    --shadow: 0 1px 3px rgba(28,25,23,0.06), 0 6px 20px rgba(28,25,23,0.04);
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  nav.topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(250, 249, 246, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  nav.topbar .inner {
+    max-width: 1120px; margin: 0 auto; padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .brand {
+    font-weight: 700; font-size: 14px; color: var(--indigo);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--teal), var(--indigo));
+  }
+  .nav-links { display: flex; gap: 16px; flex-wrap: wrap; }
+  .nav-links a {
+    font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none;
+  }
+  .nav-links a:hover { color: var(--indigo); }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 36px 24px 96px; }
+
+  .hero { padding-bottom: 32px; border-bottom: 1px solid var(--border); margin-bottom: 42px; }
+  .kicker {
+    display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--teal); background: var(--teal-soft);
+    border: 1px solid #99f6e4; padding: 4px 11px; border-radius: 999px; margin-bottom: 14px;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(29px, 4.2vw, 44px); line-height: 1.15; letter-spacing: -0.02em;
+    margin: 0 0 14px; color: #0c0a09;
+  }
+  .subtitle { font-size: 17.5px; color: var(--muted); max-width: 820px; margin: 0 0 22px; }
+
+  .plain-box {
+    background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--teal);
+    border-radius: var(--radius); padding: 18px 22px; box-shadow: var(--shadow);
+  }
+  .plain-box strong { color: var(--text); }
+
+  section { margin-bottom: 58px; scroll-margin-top: 72px; }
+  .sec-num {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--indigo); margin-bottom: 4px;
+  }
+  h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 28px; line-height: 1.22; margin: 0 0 12px; color: #0c0a09;
+  }
+  h3 { font-size: 17px; margin: 0 0 8px; color: #1c1917; }
+  p.lead { font-size: 16px; color: var(--muted); max-width: 840px; margin: 0 0 20px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow);
+    margin-bottom: 20px;
+  }
+  .card-soft {
+    background: var(--surface-alt); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 20px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+
+  .pill {
+    display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 9px;
+    border-radius: 999px; margin-right: 6px;
+  }
+  .pill-teal { background: var(--teal-soft); color: var(--teal); border: 1px solid #99f6e4; }
+  .pill-indigo { background: var(--indigo-soft); color: var(--indigo); border: 1px solid #c7d2fe; }
+  .pill-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid #fde68a; }
+  .pill-coral { background: var(--coral-soft); color: var(--coral); border: 1px solid #fecdd3; }
+  .pill-purple { background: var(--purple-soft); color: var(--purple); border: 1px solid #e9d5ff; }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--surface-alt); color: var(--muted);
+    padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .tab-btn:hover { border-color: var(--indigo); color: var(--indigo); }
+  .tab-btn.active { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+
+  .slider-row {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: var(--surface-alt); padding: 12px 16px; border-radius: 10px; margin-bottom: 16px;
+  }
+  .slider-row input[type=range] { flex: 1; min-width: 180px; accent-color: var(--teal); }
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px;
+  }
+  .stat-box {
+    background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; text-align: center;
+  }
+  .stat-val { font-size: 24px; font-weight: 800; line-height: 1.15; }
+  .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+  .eq-band {
+    background: #fcfbf9; border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 20px; text-align: center; margin: 16px 0;
+    font-family: Georgia, "Times New Roman", serif; font-size: 18px;
+  }
+  .eq-sub { font-family: -apple-system, sans-serif; font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+  .bar-row { display: grid; grid-template-columns: 185px 1fr 125px; align-items: center; gap: 10px; margin: 9px 0; font-size: 13.5px; }
+  .bar-track { background: #ece9e2; height: 22px; border-radius: 6px; position: relative; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; transition: width 0.35s ease; }
+  .bar-label { font-weight: 600; color: var(--text); text-align: right; }
+  .bar-num { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
+
+  pre.transcript {
+    background: #1c1917; color: #f5f5f4; padding: 16px 18px; border-radius: 10px;
+    font-size: 13px; line-height: 1.55; overflow-x: auto; white-space: pre-wrap; margin: 10px 0 0;
+  }
+  .hl-teal { background: rgba(20, 184, 166, 0.25); color: #5eead4; padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+  .hl-coral { background: rgba(244, 63, 94, 0.25); color: #fda4af; padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+
+  .regime-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px;
+  }
+  .regime-card.r1 { border-top: 4px solid var(--teal); }
+  .regime-card.r2 { border-top: 4px solid var(--amber); }
+  .regime-card.r3 { border-top: 4px solid var(--purple); }
+
+  svg { max-width: 100%; height: auto; display: block; }
+  .caption { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  footer {
+    border-top: 1px solid var(--border); padding-top: 24px; font-size: 13px; color: var(--muted);
+  }
+  @media (max-width: 640px) {
+    .bar-row { grid-template-columns: 120px 1fr 90px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="inner">
+    <div class="brand"><span class="brand-dot"></span> What Weight-Update RLVR Actually Learns</div>
+    <div class="nav-links">
+      <a href="#picture">1. Big Picture</a>
+      <a href="#energy">2. Energy Split</a>
+      <a href="#surgery">3. Add &amp; Subtract</a>
+      <a href="#timeline">4. When It Acts</a>
+      <a href="#regimes">5. Three Regimes</a>
+      <a href="#sample9">6. Live Example</a>
+      <a href="#novelty">7. vs. Sinii et al.</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+
+<!-- ===================== HERO ===================== -->
+<header class="hero">
+  <div class="kicker">Visual Research Guide &middot; Minimal RL Background Needed</div>
+  <h1>What Does Reasoning RL Actually Change Inside a Language Model?</h1>
+  <p class="subtitle">
+    When we train an AI model with reinforcement learning on math and logic problems (<strong>RLVR</strong>),
+    we give it permission to rewrite millions or billions of neural weights. Does it actually build complex,
+    input-specific new circuits — or does a tiny <strong>constant nudge</strong> shared across every word carry most of the gain?
+  </p>
+
+  <div class="plain-box">
+    <strong>The 30-second intuition (no RL jargon):</strong>
+    Imagine teaching a student to solve math problems using only a grade at the end: the student tries a problem 8 times,
+    correct solutions get a <strong>+1</strong>, wrong ones get a <strong>&minus;1</strong>, and we tweak the model's weights to do more of what worked (this is <em>RLVR / GRPO</em>).
+    Prior work (<em>Sinii et al., EMNLP 2025</em>) showed that if you <em>lock all weights</em> and train only 36 tiny constant vectors (one per layer), the model still improves dramatically.
+    <strong>Our question is different:</strong> when standard RL is <em>completely free</em> to rewrite 16 million (LoRA) or 4 billion (full fine-tuning) weights, <strong>what did it actually learn inside?</strong>
+  </div>
+</header>
+
+<!-- ===================== SECTION 1: VISUAL BIG PICTURE ===================== -->
+<section id="picture">
+  <div class="sec-num">Section 1 &middot; The Question in One Picture</div>
+  <h2>Splitting an RL Update Into a "Steady Wind" vs. "Smart Reactions"</h2>
+  <p class="lead">
+    Every time a language model generates a word (a <em>token</em>), each of its 36 layers outputs a vector of numbers (an <em>activation</em>).
+    Comparing the RL-tuned model to the original base model on the same words gives us a change arrow <strong>&delta;(t)</strong> at every word <em>t</em>.
+    We ask a simple geometric question: do those change arrows point in totally different directions for every word, or do they share a single constant direction?
+  </p>
+
+  <div class="card">
+    <svg viewBox="0 0 960 355" xmlns="http://www.w3.org/2000/svg" aria-label="Diagram splitting RL activation change into constant shift and token-specific variation">
+      <defs>
+        <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+        </marker>
+        <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+        </marker>
+        <marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#3730a3"/>
+        </marker>
+        <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#1c1917"/>
+        </marker>
+      </defs>
+
+      <!-- Left Panel: Comparing Base vs RL -->
+      <rect x="12" y="14" width="286" height="326" rx="12" fill="#fcfbf9" stroke="#e3dfd7" stroke-width="1.5"/>
+      <text x="155" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1c1917">1. Measure What RL Changed</text>
+      <text x="155" y="58" text-anchor="middle" font-size="11.5" fill="#57534e">Run Base &amp; RL model on same solution</text>
+
+      <!-- Base box -->
+      <rect x="34" y="78" width="108" height="58" rx="9" fill="#f3f1ec" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="88" y="102" text-anchor="middle" font-size="12.5" font-weight="700" fill="#475569">Base Model</text>
+      <text x="88" y="120" text-anchor="middle" font-size="10.5" fill="#64748b">Frozen weights</text>
+
+      <!-- RL box -->
+      <rect x="168" y="78" width="108" height="58" rx="9" fill="#eef2ff" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="222" y="102" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3730a3">RLVR Model</text>
+      <text x="222" y="120" text-anchor="middle" font-size="10.5" fill="#4338ca">LoRA or 4B Full-FT</text>
+
+      <!-- Arrows down to tokens -->
+      <line x1="88" y1="136" x2="128" y2="168" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-slate)"/>
+      <line x1="222" y1="136" x2="182" y2="168" stroke="#3730a3" stroke-width="1.5" marker-end="url(#arr-indigo)"/>
+
+      <!-- Difference bubble -->
+      <rect x="38" y="174" width="234" height="44" rx="8" fill="#ffffff" stroke="#1c1917" stroke-width="1.5"/>
+      <text x="155" y="194" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1c1917">&delta;(t) = LayerChange(RL) &minus; LayerChange(Base)</text>
+      <text x="155" y="210" text-anchor="middle" font-size="10.5" fill="#57534e">Measured at every generated word t</text>
+
+      <!-- Three sample tokens -->
+      <g font-size="11" font-family="monospace">
+        <rect x="34" y="238" width="70" height="24" rx="5" fill="#f3f1ec" stroke="#d6d3d1"/>
+        <text x="69" y="254" text-anchor="middle" fill="#1c1917">"347"</text>
+        <line x1="69" y1="316" x2="100" y2="275" stroke="#1c1917" stroke-width="2.2" marker-end="url(#arr-dark)"/>
+        <text x="69" y="330" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#57534e">&delta;(t=1)</text>
+
+        <rect x="120" y="238" width="70" height="24" rx="5" fill="#f3f1ec" stroke="#d6d3d1"/>
+        <text x="155" y="254" text-anchor="middle" fill="#1c1917">"7000"</text>
+        <line x1="155" y1="316" x2="196" y2="287" stroke="#1c1917" stroke-width="2.2" marker-end="url(#arr-dark)"/>
+        <text x="155" y="330" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#57534e">&delta;(t=2)</text>
+
+        <rect x="206" y="238" width="70" height="24" rx="5" fill="#f3f1ec" stroke="#d6d3d1"/>
+        <text x="241" y="254" text-anchor="middle" fill="#1c1917">"+ 112"</text>
+        <line x1="241" y1="316" x2="262" y2="274" stroke="#1c1917" stroke-width="2.2" marker-end="url(#arr-dark)"/>
+        <text x="241" y="330" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#57534e">&delta;(t=3)</text>
+      </g>
+
+      <!-- Big equals arrow -->
+      <text x="322" y="188" text-anchor="middle" font-size="26" font-weight="800" fill="#57534e">=</text>
+
+      <!-- Middle Panel: Static Constant Nudge -->
+      <rect x="348" y="14" width="278" height="326" rx="12" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.8"/>
+      <text x="487" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f766e">2A. Constant Nudge (Static Mean)</text>
+      <text x="487" y="58" text-anchor="middle" font-size="11.5" fill="#115e59">Exact same arrow added to EVERY word</text>
+
+      <rect x="372" y="76" width="230" height="46" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+      <text x="487" y="96" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">Steady Compass Wind: &delta;&#772;</text>
+      <text x="487" y="113" text-anchor="middle" font-size="10.5" fill="#57534e">Just 36 vectors (0.002% of model)</text>
+
+      <!-- 3 identical parallel teal arrows -->
+      <g>
+        <text x="405" y="152" text-anchor="middle" font-family="monospace" font-size="11" fill="#115e59">"347"</text>
+        <line x1="382" y1="214" x2="424" y2="174" stroke="#0f766e" stroke-width="3.2" marker-end="url(#arr-teal)"/>
+        <text x="487" y="152" text-anchor="middle" font-family="monospace" font-size="11" fill="#115e59">"7000"</text>
+        <line x1="464" y1="214" x2="506" y2="174" stroke="#0f766e" stroke-width="3.2" marker-end="url(#arr-teal)"/>
+        <text x="569" y="152" text-anchor="middle" font-family="monospace" font-size="11" fill="#115e59">"+ 112"</text>
+        <line x1="546" y1="214" x2="588" y2="174" stroke="#0f766e" stroke-width="3.2" marker-end="url(#arr-teal)"/>
+      </g>
+
+      <rect x="368" y="236" width="238" height="86" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+      <text x="487" y="258" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">What it does in practice:</text>
+      <text x="487" y="276" text-anchor="middle" font-size="11" fill="#1c1917">&bull; Only 12%–36% of raw shift energy</text>
+      <text x="487" y="293" text-anchor="middle" font-size="11" fill="#1c1917">&bull; Yet recovers 61%–93% of accuracy gain</text>
+      <text x="487" y="310" text-anchor="middle" font-size="11" fill="#1c1917">&bull; Switches on careful step-by-step mode</text>
+
+      <!-- Plus sign -->
+      <text x="649" y="188" text-anchor="middle" font-size="26" font-weight="800" fill="#57534e">+</text>
+
+      <!-- Right Panel: Input-Conditional -->
+      <rect x="672" y="14" width="276" height="326" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.8"/>
+      <text x="810" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3730a3">2B. Input-Conditional Residual</text>
+      <text x="810" y="58" text-anchor="middle" font-size="11.5" fill="#3730a3">Different arrow depending on the word</text>
+
+      <rect x="695" y="76" width="230" height="46" rx="8" fill="#ffffff" stroke="#c7d2fe"/>
+      <text x="810" y="96" text-anchor="middle" font-size="12" font-weight="700" fill="#3730a3">Context-Specific Rules: &delta;&#771;(t)</text>
+      <text x="810" y="113" text-anchor="middle" font-size="10.5" fill="#57534e">Averages to zero across all tokens</text>
+
+      <!-- 3 different indigo arrows summing to zero -->
+      <g>
+        <text x="728" y="152" text-anchor="middle" font-family="monospace" font-size="11" fill="#3730a3">"347"</text>
+        <line x1="728" y1="205" x2="714" y2="168" stroke="#3730a3" stroke-width="2.8" marker-end="url(#arr-indigo)"/>
+        <text x="810" y="152" text-anchor="middle" font-family="monospace" font-size="11" fill="#3730a3">"7000"</text>
+        <line x1="796" y1="185" x2="835" y2="202" stroke="#3730a3" stroke-width="2.8" marker-end="url(#arr-indigo)"/>
+        <text x="892" y="152" text-anchor="middle" font-family="monospace" font-size="11" fill="#3730a3">"+ 112"</text>
+        <line x1="900" y1="210" x2="878" y2="176" stroke="#3730a3" stroke-width="2.8" marker-end="url(#arr-indigo)"/>
+      </g>
+
+      <rect x="691" y="236" width="238" height="86" rx="8" fill="#ffffff" stroke="#c7d2fe"/>
+      <text x="810" y="258" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3730a3">What it does in practice:</text>
+      <text x="810" y="276" text-anchor="middle" font-size="11" fill="#1c1917">&bull; Handles end-of-answer formatting tags</text>
+      <text x="810" y="293" text-anchor="middle" font-size="11" fill="#1c1917">&bull; Installs brand-new algorithms (SmolLM3)</text>
+      <text x="810" y="310" text-anchor="middle" font-size="11" fill="#1c1917">&bull; Fixes sparse facts ("woodlouse = 14")</text>
+    </svg>
+    <div class="caption">
+      <strong>Figure 1 — The core decomposition.</strong> Any weight-updated RL model's internal change &delta;(t) splits uniquely into a constant arrow &delta;&#772; (identical for every token) plus a zero-mean input-specific arrow &delta;&#771;(t).
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SECTION 2: ENERGY RELATION + INTERACTIVE TOY ===================== -->
+<section id="energy">
+  <div class="sec-num">Section 2 &middot; The Energy Relation (Pythagoras for Neural Changes)</div>
+  <h2>What Does <em>R&sup2;<sub>const</sub></em> Actually Mean?</h2>
+  <p class="lead">
+    Because the constant mean &delta;&#772; and the zero-mean token-specific residual &delta;&#771;(t) are <strong>perpendicular (orthogonal)</strong>,
+    total change energy obeys the Pythagorean theorem! There is no messy overlap term — every bit of squared shift length belongs either to the constant nudge or to token-specific reactions.
+  </p>
+
+  <div class="eq-band">
+    <span style="color:#1c1917;font-weight:700;">Total Energy</span>
+    &nbsp;=&nbsp;
+    <span style="color:var(--teal);font-weight:700;">Constant Nudge Energy</span>
+    &nbsp;+&nbsp;
+    <span style="color:var(--indigo);font-weight:700;">Input-Conditional Energy</span>
+    <div style="margin-top:8px;font-size:16px;">
+      &sum;<sub>t</sub> &Vert;&delta;(t)&Vert;&sup2;
+      &nbsp;=&nbsp;
+      <span style="color:var(--teal);">T &middot; &Vert;&delta;&#772;&Vert;&sup2;</span>
+      &nbsp;+&nbsp;
+      <span style="color:var(--indigo);">&sum;<sub>t</sub> &Vert;&delta;(t) &minus; &delta;&#772;&Vert;&sup2;</span>
+      &nbsp;&nbsp;&nbsp;&rArr;&nbsp;&nbsp;&nbsp;
+      <strong>R&sup2;<sub>const</sub></strong> &nbsp;=&nbsp;
+      <span style="color:var(--teal);">Constant Energy</span> / Total Energy
+    </div>
+    <div class="eq-sub">
+      If R&sup2;<sub>const</sub> = 0%, the arrows scatter randomly and cancel out. If R&sup2;<sub>const</sub> = 100%, every single word gets the exact same push.
+    </div>
+  </div>
+
+  <!-- Why Pythagoras Works + Plain-English Guide to R^2 -->
+  <div class="grid-2" style="margin-bottom:22px;">
+    <div class="card" style="margin-bottom:0;">
+      <h3>Why Does Pythagoras Work? (3-Line Proof)</h3>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 10px;">
+        It is just <strong>(a + b)&sup2; = a&sup2; + 2ab + b&sup2;</strong> averaged over all <em>T</em> tokens, where the middle term always vanishes:
+      </p>
+      <div style="background:#fcfbf9;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.8;">
+        <div>avg<sub>t</sub> &Vert;&delta;(t)&Vert;&sup2; = &Vert;&delta;&#772;&Vert;&sup2; + <span style="color:var(--amber);font-weight:700;">2&thinsp;&delta;&#772; &middot; avg<sub>t</sub>(&delta;&#771;(t))</span> + avg<sub>t</sub> &Vert;&delta;&#771;(t)&Vert;&sup2;</div>
+        <div style="color:var(--amber);margin-top:4px;">&rArr; avg<sub>t</sub>(&delta;&#771;(t)) = avg<sub>t</sub>(&delta;(t) &minus; &delta;&#772;) = &delta;&#772; &minus; &delta;&#772; = <strong>0</strong> &nbsp;(cross term disappears!)</div>
+      </div>
+      <div style="margin-top:12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:9px;padding:10px 13px;font-size:12.8px;line-height:1.55;">
+        <strong style="color:var(--teal);">Tiny 3-number check:</strong> Suppose 3 tokens have shifts <code>[4, 6, 8]</code>.<br/>
+        &bull; Constant mean <code>&delta;&#772; = 6</code> &rarr; Static energy = <code>6&sup2; = <strong>36</strong></code><br/>
+        &bull; Wiggles <code>&delta;&#771; = [&minus;2, 0, +2]</code> (sum = 0!) &rarr; Cond. energy = <code>(4+0+4)/3 = <strong>2.67</strong></code><br/>
+        &bull; Total energy = <code>(16+36+64)/3 = <strong>38.67</strong></code> &nbsp;&check; <code>36 + 2.67 = 38.67</code> &rarr; <strong>R&sup2; = 93.1%</strong>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin:10px 0 0;">
+        <em>Subtle note:</em> They are not necessarily perpendicular on a <em>single</em> word (<code>6 &times; &minus;2 &ne; 0</code>) — they are perpendicular <strong>across the whole sequence of tokens</strong>, because positive and negative dot products cancel to zero (<code>&minus;12 + 0 + 12 = 0</code>).
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <h3>What Does R&sup2;<sub>const</sub> Tell You?</h3>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 10px;">
+        <strong>R&sup2;<sub>const</sub></strong> is the percentage of RL's total internal change that is the <em>exact same push on every word</em>, rather than adapting word-by-word:
+      </p>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+        <div style="background:#eef2ff;border-left:4px solid var(--indigo);padding:8px 11px;border-radius:6px;">
+          <strong style="color:var(--indigo);">R&sup2; = 0% (Pure smart reactions):</strong> Arrows point in different directions for each word and average to zero. Zero constant bias.
+        </div>
+        <div style="background:#fffbeb;border-left:4px solid var(--amber);padding:8px 11px;border-radius:6px;">
+          <strong style="color:var(--amber);">R&sup2; = 20% (Mixed):</strong> 20% of shift energy goes into one steady direction shared by all tokens; 80% adapts to each token.
+        </div>
+        <div style="background:#f0fdfa;border-left:4px solid var(--teal);padding:8px 11px;border-radius:6px;">
+          <strong style="color:var(--teal);">R&sup2; = 100% (Pure steady wind):</strong> Every word gets the exact same arrow — millions of weight updates act like a fixed bias.
+        </div>
+      </div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:12.8px;line-height:1.55;">
+        <strong>Why we measure two R&sup2; numbers:</strong><br/>
+        &bull; <strong style="color:var(--teal);">Inside each linear module (R&sup2;<sub>mod</sub> &approx; 70%–91%):</strong> Mostly constant, because activations entering each weight matrix already lean in one average direction.<br/>
+        &bull; <strong style="color:var(--indigo);">On the main residual highway (R&sup2;<sub>res</sub> &approx; 1%–36%):</strong> Opposing module nudges partially cancel, so most visible energy looks token-specific.<br/>
+        <span style="color:var(--muted);"><strong>Punchline:</strong> R&sup2;<sub>res</sub> measures <em>how big</em> the steady wind is in energy terms — not automatically how <em>useful</em> it is! On MATH-500, just 12% static energy recovers most of the accuracy gain.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive 2D Vector Energy Playground -->
+  <div class="card">
+    <h3>Interactive Intuition: Drag the Slider to See R&sup2;<sub>const</sub> in Action</h3>
+    <p style="font-size:14px;color:var(--muted);margin:0 0 12px;">
+      Below are 8 token change arrows (&delta;(1)&hellip;&delta;(8)) from a toy 2D layer. Drag the alignment slider to compare a <strong>random weight perturbation</strong> (~0%), <strong>real RLVR on MATH-500 / 4B Full-FT</strong> (~15–35%), and a <strong>pure constant bias</strong> (100%).
+    </p>
+
+    <div class="slider-row">
+      <label for="alignSlider" style="font-weight:700;font-size:13.5px;min-width:155px;">Arrow Alignment:</label>
+      <input id="alignSlider" type="range" min="0" max="100" value="35" />
+      <span id="presetBtns" style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="tab-btn" type="button" onclick="setAlign(2)">Random Null (~0%)</button>
+        <button class="tab-btn" type="button" onclick="setAlign(35)">4B Full-FT (33%)</button>
+        <button class="tab-btn" type="button" onclick="setAlign(64)">SmolLM3 (64%)</button>
+        <button class="tab-btn" type="button" onclick="setAlign(100)">Pure Bias (100%)</button>
+      </span>
+    </div>
+
+    <div class="grid-2" style="align-items:center;">
+      <div>
+        <svg id="toySvg" viewBox="0 0 420 270" xmlns="http://www.w3.org/2000/svg" style="background:#fcfbf9;border:1px solid #e3dfd7;border-radius:10px;"></svg>
+      </div>
+      <div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Energy Split (Pythagorean Right Triangle)</div>
+        <svg id="triSvg" viewBox="0 0 380 155" xmlns="http://www.w3.org/2000/svg" style="background:#fcfbf9;border:1px solid #e3dfd7;border-radius:10px;"></svg>
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-val" id="toyR2" style="color:var(--teal);">33.4%</div>
+            <div class="stat-lbl">Constant Energy R&sup2;<sub>const</sub></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="toyCond" style="color:var(--indigo);">66.6%</div>
+            <div class="stat-lbl">Conditional Energy (1 &minus; R&sup2;)</div>
+          </div>
+        </div>
+        <div id="toyNote" style="font-size:13px;color:var(--muted);margin-top:10px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Real Measured Static Energy vs Random Null -->
+  <div class="card">
+    <h3>What Real RLVR Looks Like Across 8 Setups (vs. Norm-Matched Random Null)</h3>
+    <p style="font-size:14px;color:var(--muted);margin:0 0 14px;">
+      <strong>Why we always include a random null:</strong> Transformer activations naturally lean in one direction, so even a random weight matrix looks ~40% static inside a single linear layer.
+      After the full Transformer block, however, random weight changes cancel down to <strong>0.01%–3.3%</strong> — whereas real RLVR stays <strong>19.5&times; to 1,668&times;</strong> higher!
+    </p>
+    <div id="energyBars"></div>
+    <div class="caption">
+      <strong>Surprise asymmetry:</strong> On MATH-500 (3-seed mean &plusmn; SD) and 4B Full-FT arithmetic, the static piece is only <strong>12%–33%</strong> of residual-stream energy — yet as Section 3 shows, that smaller piece carries <strong>61%–93%</strong> of the accuracy improvement! And notice the amber bar at the bottom (Stock Qwen3-4B-Instruct leg counting: 1.4%) — explained in Section 5.
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SECTION 3: ADD & SUBTRACT SURGERY ===================== -->
+<section id="surgery">
+  <div class="sec-num">Section 3 &middot; Causal Proof via Brain Surgery</div>
+  <h2>Does the Constant Nudge Actually <em>Cause</em> Better Reasoning?</h2>
+  <p class="lead">
+    Measuring energy alone only shows correlation. To prove causation, we run two opposite surgeries on the live model — without training anything new — and compare on the exact same held-out test problems (paired McNemar tests).
+  </p>
+
+  <!-- Visual schematic of Add vs Subtract -->
+  <div class="card">
+    <svg viewBox="0 0 960 225" xmlns="http://www.w3.org/2000/svg" aria-label="Add and subtract causal surgery diagram">
+      <defs>
+        <marker id="s-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+        </marker>
+        <marker id="s-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+        </marker>
+      </defs>
+
+      <!-- Left Surgery: ADD -->
+      <rect x="12" y="12" width="458" height="200" rx="12" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.6"/>
+      <text x="241" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#0f766e">Test A: Sufficiency ("Add Only the 36 Constant Arrows")</text>
+
+      <rect x="30" y="64" width="112" height="58" rx="9" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>
+      <text x="86" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">Base Model</text>
+      <text x="86" y="106" text-anchor="middle" font-size="10.5" fill="#64748b">0 weights changed</text>
+
+      <text x="163" y="99" text-anchor="middle" font-size="22" font-weight="800" fill="#0f766e">+</text>
+
+      <rect x="184" y="64" width="122" height="58" rx="9" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.6"/>
+      <text x="245" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">36 Static Vectors</text>
+      <text x="245" y="105" text-anchor="middle" font-size="10.5" fill="#115e59">Zero-training mean</text>
+
+      <line x1="308" y1="93" x2="342" y2="93" stroke="#0f766e" stroke-width="2.4" marker-end="url(#s-teal)"/>
+
+      <rect x="348" y="56" width="106" height="74" rx="9" fill="#0f766e"/>
+      <text x="401" y="82" text-anchor="middle" font-size="18" font-weight="800" fill="#ffffff">+20 pts</text>
+      <text x="401" y="100" text-anchor="middle" font-size="10.5" fill="#ccfbf1">63% &rarr; 83%</text>
+      <text x="401" y="116" text-anchor="middle" font-size="10" fill="#99f6e4">p = 1.5&times;10&minus;&sup9;</text>
+
+      <text x="241" y="156" text-anchor="middle" font-size="12" fill="#115e59">Recovers <strong>61%–93%</strong> of RL's gain across MATH-500, Arithmetic &amp; Countdown.</text>
+      <text x="241" y="176" text-anchor="middle" font-size="11.5" fill="#57534e">Control: adding <em>random</em> arrows of identical size gives 0% lift (or hurts!).</text>
+
+      <!-- Right Surgery: SUBTRACT -->
+      <rect x="490" y="12" width="458" height="200" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.6"/>
+      <text x="719" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#b45309">Test B: Necessity ("Subtract the 36 Arrows from Full RL")</text>
+
+      <rect x="508" y="64" width="118" height="58" rx="9" fill="#eef2ff" stroke="#818cf8" stroke-width="1.4"/>
+      <text x="567" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#3730a3">4B Full-FT RL</text>
+      <text x="567" y="106" text-anchor="middle" font-size="10.5" fill="#4338ca">4.02B updated wts</text>
+
+      <text x="647" y="99" text-anchor="middle" font-size="24" font-weight="800" fill="#b45309">&minus;</text>
+
+      <rect x="668" y="64" width="116" height="58" rx="9" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
+      <text x="726" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">Same 36 Vectors</text>
+      <text x="726" y="105" text-anchor="middle" font-size="10.5" fill="#92400e">Subtracted live</text>
+
+      <line x1="786" y1="93" x2="820" y2="93" stroke="#b45309" stroke-width="2.4" marker-end="url(#s-amber)"/>
+
+      <rect x="826" y="56" width="106" height="74" rx="9" fill="#b45309"/>
+      <text x="879" y="82" text-anchor="middle" font-size="18" font-weight="800" fill="#ffffff">&minus;21 pts</text>
+      <text x="879" y="100" text-anchor="middle" font-size="10.5" fill="#fef3c7">94% &rarr; 73%</text>
+      <text x="879" y="116" text-anchor="middle" font-size="10" fill="#fde68a">p = 3.1&times;10&minus;&sup1;&sup1;</text>
+
+      <text x="719" y="156" text-anchor="middle" font-size="12" fill="#92400e">Symmetric drop on 4B Full-FT (+2/&minus;44 flips); 26 exact problems flip both ways.</text>
+      <text x="719" y="176" text-anchor="middle" font-size="11.5" fill="#57534e">On Countdown, &lt;answer&gt; formatting stays at 80% while reasoning drops &minus;17 pts!</text>
+    </svg>
+  </div>
+
+  <!-- Interactive Causal Explorer -->
+  <div class="card">
+    <h3>Interactive Causal Results Across All Benchmarks</h3>
+    <div class="tabs" id="causalTabs"></div>
+    <div id="causalSubtitle" style="font-size:14px;color:var(--muted);margin-bottom:14px;"></div>
+    <div id="causalBars"></div>
+    <div id="causalTakeaway" class="card-soft" style="margin-top:16px;font-size:13.5px;"></div>
+  </div>
+</section>
+
+<!-- ===================== SECTION 4: WHEN IT ACTS (TIMELINE) ===================== -->
+<section id="timeline">
+  <div class="sec-num">Section 4 &middot; When Does the Constant Nudge Act?</div>
+  <h2>Continuous Mid-Thought Steering, Not an Opening-Word Trick</h2>
+  <p class="lead">
+    A natural skepticism is: <em>"Maybe those 36 constant vectors just nudge the very first word to say 'Step 1:' and the rest happens automatically?"</em>
+    In fact, <em>Sinii et al. (2025b)</em> found that RL-trained last-layer bias vectors acted heavily on token 0.
+    We tested that directly on our <strong>weight-updated</strong> RL models by switching the 36 constant arrows ON and OFF at exact token positions.
+  </p>
+
+  <div class="card">
+    <svg viewBox="0 0 960 215" xmlns="http://www.w3.org/2000/svg" aria-label="Token timeline showing opening tokens do little while after token 32 recovers 80 to 96 percent">
+      <!-- Timeline track -->
+      <text x="20" y="30" font-size="13" font-weight="700" fill="#1c1917">One Generated Math Solution (Token Timeline)</text>
+
+      <!-- Block 1: Prompt -->
+      <rect x="20" y="48" width="210" height="46" rx="8" fill="#f3f1ec" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="125" y="68" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">Prompt (Prefill)</text>
+      <text x="125" y="84" text-anchor="middle" font-size="10.5" fill="#64748b">"Solve -347 * -7112..."</text>
+
+      <!-- Block 2: First 4 words -->
+      <rect x="240" y="48" width="150" height="46" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
+      <text x="315" y="68" text-anchor="middle" font-size="12" font-weight="700" fill="#be123c">First 4 Tokens</text>
+      <text x="315" y="84" text-anchor="middle" font-size="10.5" fill="#9f1239">"&lt;think&gt; Let's..."</text>
+
+      <!-- Block 3: Tokens 5..32 -->
+      <rect x="400" y="48" width="120" height="46" rx="8" fill="#f3f1ec" stroke="#d6d3d1" stroke-width="1.2"/>
+      <text x="460" y="68" text-anchor="middle" font-size="11.5" font-weight="600" fill="#57534e">Tokens 5–32</text>
+      <text x="460" y="84" text-anchor="middle" font-size="10" fill="#78716c">Early setup</text>
+
+      <!-- Block 4: After 32 tokens -->
+      <rect x="530" y="48" width="410" height="46" rx="8" fill="#ccfbf1" stroke="#0f766e" stroke-width="2"/>
+      <text x="735" y="68" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f766e">After Token 32 &rarr; End of Chain-of-Thought</text>
+      <text x="735" y="84" text-anchor="middle" font-size="10.5" fill="#115e59">"Break 7112 into 7000 + 112... multiply... verify..."</text>
+
+      <!-- Result callout LEFT -->
+      <path d="M 20 104 L 20 118 L 390 118 L 390 104" fill="none" stroke="#be123c" stroke-width="1.8"/>
+      <line x1="205" y1="118" x2="205" y2="132" stroke="#be123c" stroke-width="1.8"/>
+      <rect x="35" y="134" width="340" height="66" rx="9" fill="#fff1f2" stroke="#fecdd3"/>
+      <text x="205" y="156" text-anchor="middle" font-size="13" font-weight="800" fill="#be123c">Steer Prompt + First 4 Words Only: 0%–19%</text>
+      <text x="205" y="175" text-anchor="middle" font-size="11.5" fill="#57534e">Arith 4B Full-FT: 10% &nbsp;|&nbsp; Leg Counting: 0% &nbsp;|&nbsp; MATH-500: 19%</text>
+      <text x="205" y="191" text-anchor="middle" font-size="11" fill="#9f1239">Not a prompt-reading or opening-token framing trick!</text>
+
+      <!-- Result callout RIGHT -->
+      <path d="M 530 104 L 530 118 L 940 118 L 940 104" fill="none" stroke="#0f766e" stroke-width="2"/>
+      <line x1="735" y1="118" x2="735" y2="132" stroke="#0f766e" stroke-width="2"/>
+      <rect x="545" y="134" width="380" height="66" rx="9" fill="#f0fdfa" stroke="#5eead4"/>
+      <text x="735" y="156" text-anchor="middle" font-size="13" font-weight="800" fill="#0f766e">Turn Steering ON Only After Token 32: 80%–96%</text>
+      <text x="735" y="175" text-anchor="middle" font-size="11.5" fill="#115e59">Arith 4B Full-FT: 80% &nbsp;|&nbsp; Leg Counting: 90% &nbsp;|&nbsp; MATH-500: 96%</text>
+      <text x="735" y="191" text-anchor="middle" font-size="11" fill="#0f766e">Continuous steering during multi-step reasoning does the work.</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ===================== SECTION 5: THREE REGIMES + WHY IT WORKS ===================== -->
+<section id="regimes">
+  <div class="sec-num">Section 5 &middot; Why This Happens &amp; The Three Regimes</div>
+  <h2>When Weight-Update RL Looks Static — and When It Doesn't</h2>
+  <p class="lead">
+    Every single gradient step in RLVR splits into two channels:
+    <strong>G<sub>W</sub> = &mu;<sub>g</sub>&mu;<sub>x</sub><sup>T</sup> + Cov(g, x)</strong>.
+    In plain words: because GRPO gives the <em>exact same</em> +1/&minus;1 reward to every word in a solution, any broad difference in how correct vs. wrong solutions are written creates a steady push (&mu;<sub>g</sub>) that accumulates across steps — <em>unless</em> the model is missing a whole mental tool, or its errors only happen on one rare word!
+  </p>
+
+  <div class="grid-3">
+    <!-- Regime 1 -->
+    <div class="regime-card r1">
+      <div><span class="pill pill-teal">Regime 1</span> <strong>Broad Reasoning Slips</strong></div>
+      <svg viewBox="0 0 260 92" xmlns="http://www.w3.org/2000/svg">
+        <rect x="4" y="6" width="252" height="80" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+        <text x="130" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#0f766e">Errors spread across whole solution</text>
+        <rect x="18" y="38" width="224" height="14" rx="4" fill="#14b8a6"/>
+        <text x="130" y="49" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">Broad CoT difference &rarr; strong steady push</text>
+        <text x="130" y="74" text-anchor="middle" font-size="10.5" fill="#115e59">Post-hoc static &asymp; Bias-RL &asymp; most of RL</text>
+      </svg>
+      <p style="font-size:13.5px;margin:0;color:var(--muted);">
+        <strong>Examples:</strong> Competition <strong>MATH-500 (N=500, 3 seeds)</strong>, 4B Full-FT Arithmetic, Leg Counting (SFT Qwen3-4B).
+        Base model knows the math but rushes and skips steps. Zero-training post-hoc static vectors recover <strong>61%–74%</strong> of RL's gain and track closely behind Bias-Only GRPO (<strong>62.1&plusmn;3.4%</strong> vs. <strong>65.5&plusmn;0.3%</strong> on MATH-500).
+      </p>
+    </div>
+
+    <!-- Regime 2 -->
+    <div class="regime-card r2">
+      <div><span class="pill pill-amber">Regime 2</span> <strong>Missing Mental Tool</strong></div>
+      <svg viewBox="0 0 260 92" xmlns="http://www.w3.org/2000/svg">
+        <rect x="4" y="6" width="252" height="80" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+        <text x="130" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#b45309">Frozen model lacks the needed circuit</text>
+        <rect x="18" y="38" width="95" height="14" rx="4" fill="#f59e0b"/>
+        <text x="65" y="49" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">Static ceiling 43%</text>
+        <rect x="118" y="38" width="124" height="14" rx="4" fill="#3730a3"/>
+        <text x="180" y="49" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">LoRA rewires &rarr; 100%</text>
+        <text x="130" y="74" text-anchor="middle" font-size="10.5" fill="#92400e">Both static methods stall at the same wall</text>
+      </svg>
+      <p style="font-size:13.5px;margin:0;color:var(--muted);">
+        <strong>Example:</strong> <strong>Stock SmolLM3-3B</strong> (leg counting). Base model tries to add 8 numbers in one mental shot (29.5%).
+        A constant nudge can only activate circuits that <em>already exist</em>, so post-hoc static (<strong>43.0%</strong>) and Bias-RL (<strong>43.5%</strong>) stall at the exact same wall, while LoRA writes a new pairwise running-sum template (<strong>100%</strong>).
+      </p>
+    </div>
+
+    <!-- Regime 3 -->
+    <div class="regime-card r3">
+      <div><span class="pill pill-purple">Regime 3</span> <strong>Rare Word-Specific Fact</strong></div>
+      <svg viewBox="0 0 260 92" xmlns="http://www.w3.org/2000/svg">
+        <rect x="4" y="6" width="252" height="80" rx="8" fill="#faf5ff" stroke="#e9d5ff"/>
+        <text x="130" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#7e22ce">35/47 errors = one word ("woodlouse")</text>
+        <rect x="18" y="38" width="224" height="14" rx="4" fill="#e5e7eb"/>
+        <rect x="118" y="38" width="24" height="14" rx="3" fill="#7e22ce"/>
+        <text x="130" y="74" text-anchor="middle" font-size="10.5" fill="#6b21a8">LoRA stays conditional (1.4%), Bias-RL hits 98.5%</text>
+      </svg>
+      <p style="font-size:13.5px;margin:0;color:var(--muted);">
+        <strong>Example:</strong> <strong>Stock Qwen3-4B-Instruct</strong> (leg counting, 76.5% base). It already reasons step-by-step; <strong>74.5% of errors</strong> are literally thinking a <em>woodlouse</em> has 6 legs instead of 14.
+        Unconstrained LoRA fixes that <em>only on the word woodlouse</em> (R&sup2;<sub>res</sub> = <strong>1.4%</strong>, post-hoc static <strong>81.0%</strong>) — yet forced Bias-Only RL <em>still</em> reaches <strong>98.5%</strong>!
+      </p>
+    </div>
+  </div>
+
+  <!-- Interactive Scatter: Post-Hoc Static vs Bias-Only GRPO (3-seed!) -->
+  <div class="card" style="margin-top:20px;">
+    <h3>Post-Hoc Static Mean vs. From-Scratch Bias-Only GRPO (3-Seed Means &plusmn; SD)</h3>
+    <p style="font-size:14px;color:var(--muted);margin:0 0 12px;">
+      Comparing the zero-training mean extracted from weight-updated RLVR (horizontal axis) against training Sinii-style Bias-Only GRPO from scratch (vertical axis). Notice how Regime 1 &amp; 2 sit near or slightly below the diagonal, while Regime 3 (Stock Qwen3-4B-Instruct sparse facts) jumps far above it — proving that <em>existence of a bias-only solution does not imply weight-update RL learned a static shift</em>.
+    </p>
+    <svg id="paritySvg" viewBox="0 0 880 340" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</section>
+
+<!-- ===================== SECTION 6: LIVE SAMPLE 9 SWITCH ===================== -->
+<section id="sample9">
+  <div class="sec-num">Section 6 &middot; See It Happen Word-for-Word</div>
+  <h2>How Can a <em>Constant</em> Nudge Change Reasoning Selectively?</h2>
+  <p class="lead">
+    Because the base model's nonlinear gates (attention &amp; SwiGLU) depend on the current input <em>x</em>, adding a constant vector <strong>b</strong> produces a context-gated response (<strong>J&#771;(x)&middot;b</strong>).
+    Click through the 4 conditions below on Problem <code>[9]</code> (<code>-347 * -7112 - 3190 = 2464674</code>) to watch 36 static vectors switch multi-digit decomposition (<code>7000 + 112</code>) ON and OFF inside a 4-billion-parameter model.
+  </p>
+
+  <div class="card">
+    <div class="tabs" id="s9Tabs"></div>
+    <div id="s9Meta" style="font-size:14px;margin-bottom:6px;"></div>
+    <pre class="transcript" id="s9Text"></pre>
+  </div>
+</section>
+
+<!-- ===================== SECTION 7: HOW WE DIFFER FROM SINII ET AL. ===================== -->
+<section id="novelty">
+  <div class="sec-num">Section 7 &middot; Positioning &amp; Novelty</div>
+  <h2>How Our Paper Differs From Sinii et al. (EMNLP 2025) &mdash; and What Is New</h2>
+  <p class="lead">
+    <strong>Sinii et al. (EMNLP 2025, <code>2505.18706</code>)</strong> asked an <em>existence / method</em> question: if you freeze all weights and <em>force</em> RL to train only one bias vector per layer, can it still improve math reasoning? Their answer was <strong>yes</strong>.
+    <strong>Our paper</strong> asks the complementary <em>mechanistic</em> question: when standard weight-update RLVR (LoRA or 4B/7.6B full fine-tuning) is <em>completely unconstrained</em>, what does it actually learn inside?
+  </p>
+
+  <!-- Visual Side-by-Side Comparison SVG -->
+  <div class="card">
+    <svg viewBox="0 0 960 250" xmlns="http://www.w3.org/2000/svg" aria-label="Comparison between Sinii et al. and our paper">
+      <!-- Left Box: Sinii et al. -->
+      <rect x="12" y="12" width="448" height="226" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.6"/>
+      <text x="236" y="38" text-anchor="middle" font-size="14" font-weight="800" fill="#475569">Prior Work: Sinii et al. (EMNLP 2025 &amp; 2509.06608)</text>
+      <text x="236" y="56" text-anchor="middle" font-size="11.5" fill="#64748b">Constrained Existence &amp; Steering Method</text>
+
+      <rect x="30" y="72" width="412" height="46" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+      <text x="44" y="91" font-size="11.5" font-weight="700" fill="#1e293b">Setup: Lock all weights &rarr; train ONLY layer biases with RL</text>
+      <text x="44" y="108" font-size="11" fill="#64748b">Directly optimizes ~92K–100K bias parameters from scratch</text>
+
+      <rect x="30" y="128" width="412" height="46" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+      <text x="44" y="147" font-size="11.5" font-weight="700" fill="#1e293b">Finding: A bias-only RL solution exists &amp; matches full RL</text>
+      <text x="44" y="164" font-size="11" fill="#64748b">Follow-up (2509.06608): trained last-layer vector acts as token-1 bias</text>
+
+      <rect x="30" y="184" width="412" height="40" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+      <text x="236" y="208" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">Open question left unanswered: What does STANDARD weight-RL learn?</text>
+
+      <!-- Center VS badge -->
+      <circle cx="480" cy="125" r="18" fill="#1c1917"/>
+      <text x="480" y="129" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">VS</text>
+
+      <!-- Right Box: Our Paper -->
+      <rect x="500" y="12" width="448" height="226" rx="12" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.8"/>
+      <text x="724" y="38" text-anchor="middle" font-size="14" font-weight="800" fill="#0f766e">Our Paper: Mechanistic Dissection of Weight-Update RLVR</text>
+      <text x="724" y="56" text-anchor="middle" font-size="11.5" fill="#115e59">Zero-Training Orthogonal Split + Bidirectional Causal Surgery</text>
+
+      <rect x="518" y="72" width="412" height="46" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+      <text x="532" y="91" font-size="11.5" font-weight="700" fill="#0f766e">Setup: Standard LoRA, 4B Full-FT, 7.6B Stock Base, &amp; Matched SFT</text>
+      <text x="532" y="108" font-size="11" fill="#475569">No bias training &mdash; extract static mean &amp; subtract it from RL live</text>
+
+      <rect x="518" y="128" width="412" height="46" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+      <text x="532" y="147" font-size="11.5" font-weight="700" fill="#0f766e">Finding: Mutual redundancy + existence &ne; weight-RL mechanism</text>
+      <text x="532" y="164" font-size="11" fill="#475569">Mid-CoT action (after token 32), double-counting, &amp; SFT generality</text>
+
+      <rect x="518" y="184" width="412" height="40" rx="8" fill="#ccfbf1" stroke="#2dd4bf"/>
+      <text x="724" y="208" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115e59">Separates what constrained steering CAN do from what weight-RL DOES</text>
+    </svg>
+  </div>
+
+  <!-- 5 Concrete Novel Findings -->
+  <div class="grid-2" style="margin-top:18px;">
+    <div class="card" style="margin-bottom:0;">
+      <h3>1. Mutual Redundancy (Even on Stock 7.6B Qwen2.5-7B)</h3>
+      <p style="font-size:13.5px;color:var(--muted);margin:0;">
+        Unconstrained RLVR does <em>not</em> learn pure bias or pure conditional circuits — on dense math/reasoning tasks, both pathways are <strong>independently sufficient</strong>.
+        On stock <strong>Qwen2.5-7B MATH-500</strong> (zero custom SFT), zero-training <code>ModBias</code> lifts accuracy from <strong>41.2% &rarr; 57.8%</strong> (79% of LoRA's gain, p=3.4&times;10&minus;&sup1;&sup5;), while removing module means from LoRA (<code>cond_only</code>) retains <strong>63.0%</strong> (vs. 62.2% full LoRA).
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <h3>2. Direct Counterexample: Bias-RL Works &ne; Weight-RL Learned Bias</h3>
+      <p style="font-size:13.5px;color:var(--muted);margin:0;">
+        On <strong>Stock Qwen3-4B-Instruct leg counting</strong> (where 35/47 errors are one rare fact: <em>woodlouse = 14</em>), Sinii-style Bias-Only GRPO hits <strong>98.5%</strong> (beating LoRA's 96.0%).
+        Yet unconstrained LoRA barely builds a static shift (<strong>R&sup2;<sub>res</sub> = 1.4%</strong>, post-hoc static 81.0%, <code>cond_only</code> 95.0%). Proving a bias solution exists does <em>not</em> mean weight-update RL learned one.
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <h3>3. Reconciling Prefill (Raw Base) vs. Mid-CoT (SFT Base)</h3>
+      <p style="font-size:13.5px;color:var(--muted);margin:0;">
+        Contrasting Sinii et al.'s follow-up (<code>2509.06608</code>), our position ablations reveal a clean mirror image: on a <strong>raw pretrained base</strong> (<code>Qwen2.5-7B</code>, zero SFT), <code>prefill_only</code> steering recovers <strong>69%</strong> of the static gain (only <strong>5%</strong> after token 32), reconciling Sinii et al. — whereas on <strong>SFT-formatted checkpoints</strong> (<code>SFT Qwen3-4B</code>) whose opening format is already fixed, prefill yields 0%–27% and turning steering on <strong>only after token 32</strong> recovers <strong>80%–96%</strong>.
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <h3>4. Upstream Double-Counting &amp; Generality Beyond GRPO</h3>
+      <p style="font-size:13.5px;color:var(--muted);margin:0;">
+        Two mechanistic diagnostics explain how static shifts work in practice:
+        (a) Layer-level <code>Base+Lv</code> overshoots Full RL's layer means by <strong>1.5&times;–2.3&times;</strong> in upper layers due to upstream compounding, explaining why clean module-level <code>ModBias</code> (0.51&times;–0.67&times;, cos 0.93) beats it;
+        (b) Matched 100-step <strong>SFT LoRA</strong> updates (zero RL!) reproduce the same static shift on <em>both</em> leg counting (<code>ModBias</code> 66.0%, q3 cos 0.76) and real Competition <strong>MATH-500</strong> (full 66.4%, <code>ModBias</code> 64.8%, <code>cond_only</code> 65.6%, q2 cos 0.74 vs. GRPO).
+      </p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <strong>Interactive Visual Explainer</strong> &middot; Accompanying <em>"What Weight-Update RLVR Actually Learns: Static vs. Input-Conditional Activation Shifts"</em>.
+  All numbers reflect stock Qwen2.5-7B MATH-500 (N=500, zero SFT), Qwen3-4B MATH-500 (N=500, 3 seeds), 4B Full-FT arithmetic, 3-seed leg counting, Stock SmolLM3-3B, Stock Qwen3-4B-Instruct-2507, paired McNemar tests, and Wave 2 diagnostic controls.
+</footer>
+
+</main>
+
+<script>
+// =========================================================================
+// 1. INTERACTIVE 2D VECTOR TOY PLAYGROUND
+// =========================================================================
+const BASE_ANGLES = [-2.5, -1.7, -0.9, -0.2, 0.5, 1.3, 2.1, 2.9];
+
+function setAlign(val) {
+  const sl = document.getElementById("alignSlider");
+  sl.value = val;
+  renderToy(val);
+}
+
+function renderToy(pct) {
+  // Compute target R^2 approx pct/100 by mixing a constant vector (+x direction) with zero-mean unit scatter
+  const r2Target = Math.max(0.001, Math.min(0.999, pct / 100));
+  // If mean = (m, 0) and zero-mean scatter has RMS s, R^2 = m^2 / (m^2 + s^2)
+  const m = Math.sqrt(r2Target) * 95;
+  const s = Math.sqrt(1 - r2Target) * 95;
+
+  const vecs = BASE_ANGLES.map(a => ({
+    x: m + s * Math.cos(a),
+    y: s * Math.sin(a),
+    cx: s * Math.cos(a),
+    cy: s * Math.sin(a)
+  }));
+  const meanX = vecs.reduce((acc, v) => acc + v.x, 0) / vecs.length;
+  const meanY = vecs.reduce((acc, v) => acc + v.y, 0) / vecs.length;
+  const totE = vecs.reduce((acc, v) => acc + v.x * v.x + v.y * v.y, 0);
+  const statE = vecs.length * (meanX * meanX + meanY * meanY);
+  const r2 = (statE / totE) * 100;
+  const cond = 100 - r2;
+
+  const ox = 175, oy = 138;
+  let svg = `
+    <defs>
+      <marker id="t-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#64748b"/></marker>
+      <marker id="t-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#0f766e"/></marker>
+    </defs>
+    <line x1="16" y1="${oy}" x2="404" y2="${oy}" stroke="#e3dfd7" stroke-dasharray="4 3"/>
+    <line x1="${ox}" y1="16" x2="${ox}" y2="254" stroke="#e3dfd7" stroke-dasharray="4 3"/>
+    <circle cx="${ox}" cy="${oy}" r="95" fill="none" stroke="#e3dfd7" stroke-dasharray="3 3"/>
+    <text x="20" y="28" font-size="11.5" font-weight="700" fill="#475569">8 Token Shift Arrows &delta;(t) in 2D</text>
+  `;
+  vecs.forEach((v, i) => {
+    svg += `<line x1="${ox}" y1="${oy}" x2="${(ox + v.x).toFixed(1)}" y2="${(oy - v.y).toFixed(1)}" stroke="#64748b" stroke-width="1.8" opacity="0.72" marker-end="url(#t-dark)"/>`;
+    svg += `<circle cx="${(ox + v.x).toFixed(1)}" cy="${(oy - v.y).toFixed(1)}" r="3" fill="#3730a3" opacity="0.75"/>`;
+  });
+  if (Math.hypot(meanX, meanY) > 4) {
+    svg += `<line x1="${ox}" y1="${oy}" x2="${(ox + meanX).toFixed(1)}" y2="${(oy - meanY).toFixed(1)}" stroke="#0f766e" stroke-width="4.2" marker-end="url(#t-teal)"/>`;
+    svg += `<text x="${(ox + meanX + 8).toFixed(1)}" y="${(oy - meanY - 6).toFixed(1)}" font-size="12" font-weight="800" fill="#0f766e">Mean &delta;&#772;</text>`;
+  } else {
+    svg += `<circle cx="${ox}" cy="${oy}" r="5" fill="#0f766e"/>`;
+    svg += `<text x="${ox + 10}" y="${oy - 10}" font-size="11.5" font-weight="700" fill="#0f766e">Mean &delta;&#772; &approx; 0 (arrows cancel!)</text>`;
+  }
+  document.getElementById("toySvg").innerHTML = svg;
+
+  // Pythagorean triangle
+  const scale = 1.18;
+  const aLen = Math.max(4, Math.sqrt(r2 / 100) * 110 * scale);
+  const bLen = Math.max(4, Math.sqrt(cond / 100) * 110 * scale);
+  const x0 = 56, y0 = 132;
+  const x1 = x0 + aLen, y1 = y0;
+  const x2 = x1, y2 = y0 - bLen;
+  const tri = `
+    <polygon points="${x0},${y0} ${x1.toFixed(1)},${y1} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="#f0fdfa" stroke="#94a3b8" stroke-width="1.2"/>
+    <line x1="${x0}" y1="${y0}" x2="${x1.toFixed(1)}" y2="${y1}" stroke="#0f766e" stroke-width="4"/>
+    <line x1="${x1.toFixed(1)}" y1="${y1}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#3730a3" stroke-width="4"/>
+    <line x1="${x0}" y1="${y0}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#1c1917" stroke-width="2.5" stroke-dasharray="5 3"/>
+    <text x="${((x0 + x1)/2).toFixed(1)}" y="${y0 + 17}" text-anchor="middle" font-size="11" font-weight="700" fill="#0f766e">Constant (&radic;R&sup2;)</text>
+    <text x="${(x1 + 10).toFixed(1)}" y="${((y1 + y2)/2 + 4).toFixed(1)}" font-size="11" font-weight="700" fill="#3730a3">Conditional</text>
+    <text x="235" y="34" font-size="11.5" font-weight="700" fill="#1c1917">Hypotenuse&sup2; = Total Energy</text>
+    <text x="235" y="52" font-size="11" fill="#57534e">Base&sup2; + Height&sup2; = 100%</text>
+  `;
+  document.getElementById("triSvg").innerHTML = tri;
+
+  document.getElementById("toyR2").textContent = r2.toFixed(1) + "%";
+  document.getElementById("toyCond").textContent = cond.toFixed(1) + "%";
+  let note = "";
+  if (r2 < 5) note = "<strong>Random null regime:</strong> Arrows scatter in all directions and average to nearly zero — just like our norm-matched random controls (0.02%–3.3%) and sparse word-specific lookup on Stock Qwen3-4B-Instruct (1.4%).";
+  else if (r2 < 45) note = "<strong>Real RLVR regime (MATH-500 &amp; 4B Full-FT):</strong> Notice how even a 15%–35% static energy fraction produces a clear, unmistakable average direction &delta;&#772; — strong enough to drive 61%–93% of the reasoning gain!";
+  else if (r2 < 85) note = "<strong>Strong static shift (SmolLM3-3B / Countdown):</strong> Most tokens share a strong common push, though input-conditional variance still handles formatting and task-specific templates.";
+  else note = "<strong>Pure bias regime (Bias-Only GRPO):</strong> 100% of the direct intervention is identical at every token — zero weight updates.";
+  document.getElementById("toyNote").innerHTML = note;
+}
+
+document.getElementById("alignSlider").addEventListener("input", e => renderToy(+e.target.value));
+renderToy(35);
+
+// =========================================================================
+// 2. STATIC ENERGY BARS (10 REAL SETUPS INCL. QWEN2.5-7B & SFT NULL)
+// =========================================================================
+const ENERGY_DATA = [
+  { name: "SmolLM3-3B (stock) leg_counting", val: 63.6, rand: 3.3, ratio: "q-avg 24.1% · 19.5&times;", col: "#0f766e" },
+  { name: "Qwen3-4B SFT countdown (r=8)", val: 41.8, rand: 0.1, ratio: "418&times; rand", col: "#0f766e" },
+  { name: "Qwen3-4B SFT leg SFT Null (0 RL!)", val: 34.2, rand: 0.7, ratio: "unw 12.3% · cos +0.76 vs GRPO", col: "#7e22ce" },
+  { name: "Qwen3-4B SFT basic_arith (4B Full-FT)", val: 33.4, rand: 0.02, ratio: "q-avg 13.3%", col: "#0f766e" },
+  { name: "Qwen3-4B SFT shortest_path (r=8)", val: 31.3, rand: 0.1, ratio: "313&times; rand", col: "#0f766e" },
+  { name: "Qwen3-4B SFT leg_counting (3 seeds)", val: 22.6, rand: 0.7, ratio: "&plusmn;12.1%", col: "#0f766e" },
+  { name: "Stock Qwen2.5-7B MATH-500 (0 SFT!)", val: 19.0, rand: 0.86, ratio: "unw 19.8% · 22&times; rand", col: "#0284c7" },
+  { name: "Qwen3-4B SFT syllogism (r=8)", val: 14.6, rand: 0.1, ratio: "146&times; rand", col: "#0f766e" },
+  { name: "Qwen3-4B SFT MATH-500 (3 seeds)", val: 12.2, rand: 0.02, ratio: "&plusmn;4.6%", col: "#0f766e" },
+  { name: "Stock Qwen3-4B-Inst leg_counting", val: 1.4, rand: 0.01, ratio: "sparse fact (woodlouse)", col: "#b45309" }
+];
+
+document.getElementById("energyBars").innerHTML = ENERGY_DATA.map(d => `
+  <div class="bar-row">
+    <div class="bar-label">${d.name}</div>
+    <div class="bar-track">
+      <div class="bar-fill" style="width:${Math.max(1.8, (d.val / 70) * 100)}%;background:${d.col};"></div>
+    </div>
+    <div class="bar-num"><strong>${d.val.toFixed(1)}%</strong> (${d.ratio})</div>
+  </div>
+`).join("");
+
+// =========================================================================
+// 3. INTERACTIVE CAUSAL INTERVENTION EXPLORER
+// =========================================================================
+const CAUSAL_TASKS = [
+  {
+    id: "qwen25_7b",
+    label: "Stock Qwen2.5-7B MATH-500 (0 SFT!)",
+    subtitle: "7.6B stock pretrained base (ZERO custom SFT) on full Competition MATH-500 (N=500, symbolic math_verify, 100 steps pure bf16 GRPO). Proves mutual redundancy at 7.6B scale!",
+    bars: [
+      { lbl: "Base (Stock Qwen2.5-7B)", v: 41.2, col: "#64748b", note: "zero custom SFT" },
+      { lbl: "Random 28 vectors (null)", v: 40.2, col: "#cbd5e1", note: "p=0.66" },
+      { lbl: "Post-hoc 28v (Base+28v)", v: 44.4, col: "#14b8a6", note: "overshoots 2.2&times;" },
+      { lbl: "Post-hoc ModBias (1&times;)", v: 57.8, col: "#0d9488", note: "+16.6 pts (79% of LoRA, p=3.4&times;10&minus;&sup1;&sup5;)" },
+      { lbl: "100K Bias-Only GRPO", v: 60.6, col: "#0f766e", note: "0.0013% params (92% of LoRA)" },
+      { lbl: "Full LoRA &minus; rand (ctrl)", v: 61.2, col: "#94a3b8", note: "p=0.63 vs Full" },
+      { lbl: "Full LoRA r=8 (100 steps)", v: 62.2, col: "#3730a3", note: "+21.0 pts" },
+      { lbl: "cond_only (LoRA &minus; ModBias)", v: 63.0, col: "#6366f1", note: "104% (mutually redundant!)" }
+    ],
+    takeaway: "<strong>7.6B Zero-SFT Proof of Mutual Redundancy:</strong> On an untouched 7.6B pretrained base, zero-training <code>ModBias</code> recovers <strong>79%</strong> of LoRA's gain (+16.6 pts, p=3.4&times;10&minus;&sup1;&sup5;) — proving the static shift isn't just undoing custom SFT — while <code>cond_only</code> independently keeps <strong>63.0%</strong> (both pathways are sufficient on their own!)."
+  },
+  {
+    id: "qwen25_7b_gsm8k",
+    label: "Qwen2.5-7B OOD GSM8K (N=500)",
+    subtitle: "Zero-shot out-of-distribution transfer to GSM8K using untouched MATH-500 static vectors & models (same boxed prompt, math_verify grader).",
+    bars: [
+      { lbl: "Random 28 vectors (null)", v: 13.2, col: "#be123c", note: "&minus;5.8 pts" },
+      { lbl: "Base (Stock Qwen2.5-7B)", v: 19.0, col: "#64748b", note: "40.6% boxed rate" },
+      { lbl: "MATH ModBias (0-shot OOD!)", v: 77.6, col: "#0d9488", note: "+58.6 pts (86.6% boxed, p=1.7&times;10&minus;&sup8;&sup2;)" },
+      { lbl: "Full MATH LoRA r=8", v: 87.4, col: "#3730a3", note: "99.8% boxed" },
+      { lbl: "MATH cond_only (OOD!)", v: 88.8, col: "#6366f1", note: "99.8% boxed (redundant!)" },
+      { lbl: "100K Bias-Only GRPO", v: 89.0, col: "#0f766e", note: "beats LoRA OOD" }
+    ],
+    takeaway: "<strong>Zero-Shot OOD Transfer:</strong> Untouched <code>ModBias</code> extracted from MATH-500 lifts stock Qwen2.5-7B on unseen GSM8K from 19.0% &rarr; <strong>77.6%</strong> (largely by eliciting consistent <code>\\boxed{}</code> formatting + step-by-step execution), while <code>cond_only</code> hits <strong>88.8%</strong> — mutual redundancy transfers intact to an unseen benchmark."
+  },
+  {
+    id: "math500",
+    label: "Qwen3-4B MATH-500 (N=500, 3s)",
+    subtitle: "Canonical real-world competition math (500 held-out problems, symbolic math_verify, pure {0,1} reward). Seed 43 paired McNemar + Full-rand control alongside 3-seed means.",
+    bars: [
+      { lbl: "Base (SFT Qwen3-4B)", v: 53.0, col: "#64748b", note: "1,276 chars" },
+      { lbl: "Random 36 vectors (null)", v: 53.0, col: "#cbd5e1", note: "+47/&minus;47, p=1.00" },
+      { lbl: "Post-hoc 36v (3-seed mean)", v: 61.6, col: "#14b8a6", note: "&plusmn;1.6% (s43: 63.4%)" },
+      { lbl: "Post-hoc ModBias (3-seed)", v: 62.1, col: "#0d9488", note: "&plusmn;3.4% (range 48–90%)" },
+      { lbl: "Full LoRA &minus; 36v (s43)", v: 64.8, col: "#b45309", note: "p=0.31 vs Full&minus;rand" },
+      { lbl: "cond_only (s43)", v: 65.4, col: "#6366f1", note: "keeps conditional channel" },
+      { lbl: "92K Bias-Only GRPO (3s)", v: 65.5, col: "#0f766e", note: "&plusmn;0.3% (92% of LoRA)" },
+      { lbl: "Full LoRA &minus; rand (s43)", v: 66.6, col: "#94a3b8", note: "p=0.63 vs Full" },
+      { lbl: "Full LoRA r=8 (16.5M, 3s)", v: 66.6, col: "#3730a3", note: "&plusmn;0.8% (s43: 67.4%)" }
+    ],
+    takeaway: "<strong>Takeaway:</strong> Across 3 seeds on MATH-500, zero-training <code>ModBias</code> recovers <strong>67%</strong> of LoRA's gain on average (per-seed range 48%–90%), while <code>cond_only</code> retains 65.4% — confirming mutual redundancy rather than sole necessity."
+  },
+  {
+    id: "arith",
+    label: "4B Full-FT Arithmetic (N=200)",
+    subtitle: "Full-parameter GRPO updating all 4.02 billion weights (pure {0,1} reward). Includes Full-rand control proving the &minus;21 pt drop is truly directional, not perturbation noise.",
+    bars: [
+      { lbl: "Random 36 vectors (null)", v: 54.5, col: "#be123c", note: "hurts (&minus;8.5 pts)" },
+      { lbl: "Base (SFT Qwen3-4B)", v: 63.0, col: "#64748b", note: "baseline" },
+      { lbl: "Cross-task: Countdown 36v", v: 71.0, col: "#0284c7", note: "+8.0 pts (p=0.007)" },
+      { lbl: "4B Full-FT &minus; 36 vectors", v: 73.0, col: "#b45309", note: "&minus;21 pts (p=4.1&times;10&minus;&sup1;&deg; vs &minus;rand)" },
+      { lbl: "Base + 36 vectors (1&times;)", v: 83.0, col: "#14b8a6", note: "+20 pts (65% of FT, p=1.5&times;10&minus;&sup9;)" },
+      { lbl: "92K Bias-Only GRPO (3s)", v: 86.7, col: "#0f766e", note: "&plusmn;2.5% (43,646&times; smaller)" },
+      { lbl: "cond_only (module-centered)", v: 89.0, col: "#6366f1", note: "&minus;5 pts (clean centering)" },
+      { lbl: "4B Full-FT &minus; rand (ctrl)", v: 92.0, col: "#94a3b8", note: "p=0.39 (no noise damage)" },
+      { lbl: "4B Full-FT (4.02B params)", v: 94.0, col: "#3730a3", note: "full weight RL" }
+    ],
+    takeaway: "<strong>Directional removal vs. random noise:</strong> Subtracting a norm-matched random vector barely moves Full-FT (94.0% &rarr; 92.0%, p=0.39), whereas subtracting the extracted 36 static vectors drops it to 73.0% (p=4.1&times;10&minus;&sup1;&deg; vs. Full&minus;rand), while cleaner module-level centering (<code>cond_only</code>) retains 89.0%."
+  },
+  {
+    id: "leg",
+    label: "Leg Counting (N=200, 3s + SFT)",
+    subtitle: "Clean Qwen3-4B SFT leg counting averaged over seeds 42–44, plus our matched 100-step SFT LoRA control (zero RL).",
+    bars: [
+      { lbl: "Random 36 vectors (null)", v: 27.0, col: "#be123c", note: "&minus;12.5 pts" },
+      { lbl: "Base (SFT Qwen3-4B)", v: 39.5, col: "#64748b", note: "100% format" },
+      { lbl: "Base + (Stock &minus; SFT) ctrl", v: 47.0, col: "#0284c7", note: "undoing SFT alone = +7.5" },
+      { lbl: "Post-hoc 36v (3-seed)", v: 48.0, col: "#14b8a6", note: "&plusmn;5.4% (overshoots 2.25&times;)" },
+      { lbl: "Post-hoc ModBias (3s)", v: 63.5, col: "#0d9488", note: "&plusmn;10.5% (range 39–82%)" },
+      { lbl: "Matched SFT ModBias (0 RL!)", v: 66.0, col: "#7e22ce", note: "SFT LoRA full=80.5%!" },
+      { lbl: "Full LoRA &minus; 36v (3s)", v: 68.8, col: "#b45309", note: "vs Full&minus;rand 78.5%" },
+      { lbl: "92K Bias-Only GRPO (3s)", v: 74.7, col: "#0f766e", note: "&plusmn;8.8% (s42: 80.5%)" },
+      { lbl: "Full LoRA r=8 (3s)", v: 79.0, col: "#3730a3", note: "&plusmn;3.3% (cond_only: 78.0%)" }
+    ],
+    takeaway: "<strong>Two key controls:</strong> (1) Injecting <code>(Stock &minus; SFT)</code> reaches only 47.0% vs. 63.5% for <code>ModBias</code>; (2) a matched 100-step <strong>SFT LoRA</strong> (zero RL!) produces nearly identical static energy (34.2%), direction (q3 cos +0.76), and <code>ModBias</code> accuracy (66.0%) — showing static shifts come from gradient updates over anisotropic activations generally."
+  },
+  {
+    id: "smollm3",
+    label: "Stock SmolLM3-3B (Case Study 2)",
+    subtitle: "3B hybrid NoPE+RoPE stock model (zero custom SFT) on leg_counting (N=200), including explicit & 2-shot running-sum prompting controls.",
+    bars: [
+      { lbl: "Random 36 vectors (null)", v: 1.5, col: "#be123c", note: "breaks model" },
+      { lbl: "Base (Stock SmolLM3-3B)", v: 29.5, col: "#64748b", note: "one-shot sums" },
+      { lbl: "Post-hoc 36v (1&times;)", v: 35.5, col: "#14b8a6", note: "+6.0 pts" },
+      { lbl: "Post-hoc ModBias", v: 43.0, col: "#0d9488", note: "+13.5 pts (p=2.5&times;10&minus;&sup5;)" },
+      { lbl: "73K Bias-Only GRPO", v: 43.5, col: "#0f766e", note: "stalls at SAME ceiling" },
+      { lbl: "Explicit running-sum prompt", v: 53.5, col: "#0284c7", note: "prompt control (+26)" },
+      { lbl: "2-shot running-sum prompt", v: 71.5, col: "#7e22ce", note: "latent template exists!" },
+      { lbl: "Full LoRA &minus; 36v / cond_only", v: 99.0, col: "#b45309", note: "template persists" },
+      { lbl: "Full LoRA r=8 (15.1M)", v: 100.0, col: "#3730a3", note: "200/200 (running sum)" }
+    ],
+    takeaway: "<strong>Token-constant elicitation ceiling:</strong> 2-shot prompting lifts SmolLM3 to <strong>71.5%</strong>, proving the running-sum behavior is partially latent — yet a token-constant bias (both post-hoc 43.0% and Bias-RL 43.5%) cannot trigger it, whereas weight updates reach 100%."
+  },
+  {
+    id: "stockqwen",
+    label: "Stock Qwen3-4B-Inst (Case Study 3)",
+    subtitle: "Off-the-shelf Qwen3-4B-Instruct-2507 (zero custom SFT) on leg_counting (N=200), where 35/47 base errors are one animal fact ('woodlouse = 6' instead of 14).",
+    bars: [
+      { lbl: "Base (Stock Qwen3-Inst)", v: 76.5, col: "#64748b", note: "35/47 = woodlouse" },
+      { lbl: "Random 36 vectors (null)", v: 78.5, col: "#cbd5e1", note: "p=0.39 (flat)" },
+      { lbl: "Post-hoc 36v / ModBias", v: 81.0, col: "#14b8a6", note: "only 23% of LoRA" },
+      { lbl: "Full LoRA &minus; 36v", v: 93.5, col: "#b45309", note: "p=0.30 (tiny drop)" },
+      { lbl: "Conditional-Only LoRA", v: 95.0, col: "#6366f1", note: "keeps 95%" },
+      { lbl: "Full LoRA r=8 (16.5M)", v: 96.0, col: "#3730a3", note: "R&sup2;res = 1.4%" },
+      { lbl: "92K Bias-Only GRPO", v: 98.5, col: "#7e22ce", note: "beats LoRA (p=1.3&times;10&minus;&sup1;&sup2;)" }
+    ],
+    takeaway: "<strong>Existence &ne; Mechanism:</strong> Sinii-style Bias-Only GRPO hits <strong>98.5%</strong>, yet unconstrained LoRA (96.0%) barely uses a static shift (R&sup2;<sub>res</sub> = 1.4%, post-hoc 81.0%, cond_only 95.0%) because weight updates fix a sparse word-triggered fact conditionally."
+  }
+];
+
+function renderCausal(id) {
+  const t = CAUSAL_TASKS.find(x => x.id === id) || CAUSAL_TASKS[0];
+  document.getElementById("causalTabs").innerHTML = CAUSAL_TASKS.map(x =>
+    `<button class="tab-btn ${x.id === t.id ? "active" : ""}" type="button" onclick="renderCausal('${x.id}')">${x.label}</button>`
+  ).join("");
+  document.getElementById("causalSubtitle").textContent = t.subtitle;
+  document.getElementById("causalBars").innerHTML = t.bars.map(b => `
+    <div class="bar-row">
+      <div class="bar-label">${b.lbl}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${b.v}%;background:${b.col};"></div></div>
+      <div class="bar-num"><strong>${b.v.toFixed(1)}%</strong> ${b.note ? "&middot; " + b.note : ""}</div>
+    </div>
+  `).join("");
+  document.getElementById("causalTakeaway").innerHTML = t.takeaway;
+}
+renderCausal("qwen25_7b");
+
+// =========================================================================
+// 4. PARITY SCATTER PLOT SVG (6 PAIRS AT 1x SCALE, 3-SEED ERROR BARS)
+// =========================================================================
+(function renderParity() {
+  const pts = [
+    { lbl: "SmolLM3-3B (Case 2)", x: 43.0, xe: 6.8, y: 43.5, ye: 6.8, col: "#b45309", dx: 12, dy: 14 },
+    { lbl: "Stock Qwen2.5-7B MATH (0 SFT!)", x: 57.8, xe: 4.3, y: 60.6, ye: 4.3, col: "#0284c7", dx: -185, dy: 24 },
+    { lbl: "Qwen3 MATH-500 (3s)", x: 62.1, xe: 3.4, y: 65.5, ye: 0.3, col: "#be123c", dx: -152, dy: -16 },
+    { lbl: "Leg Counting (3s)", x: 63.5, xe: 10.5, y: 74.7, ye: 8.8, col: "#0f766e", dx: -135, dy: -20 },
+    { lbl: "4B Full-FT Arith (1x, 3s Bias)", x: 83.0, xe: 5.2, y: 86.7, ye: 2.5, col: "#3730a3", dx: -185, dy: 24 },
+    { lbl: "Stock Qwen3-Inst (Case 3)", x: 81.0, xe: 5.4, y: 98.5, ye: 1.9, col: "#7e22ce", dx: -195, dy: 6 }
+  ];
+  const x0 = 90, x1 = 790, y0 = 285, y1 = 26;
+  const sx = v => x0 + ((v - 35) / 70) * (x1 - x0);
+  const sy = v => y0 - ((v - 35) / 70) * (y0 - y1);
+
+  let s = `<rect x="${x0}" y="${y1}" width="${x1 - x0}" height="${y0 - y1}" fill="#fcfbf9" stroke="#e3dfd7"/>`;
+  [40, 50, 60, 70, 80, 90, 100].forEach(t => {
+    const px = sx(t), py = sy(t);
+    s += `<line x1="${px}" y1="${y1}" x2="${px}" y2="${y0}" stroke="#edeae2" stroke-dasharray="3 3"/>`;
+    s += `<line x1="${x0}" y1="${py}" x2="${x1}" y2="${py}" stroke="#edeae2" stroke-dasharray="3 3"/>`;
+    s += `<text x="${px}" y="${y0 + 18}" text-anchor="middle" font-size="11" fill="#57534e">${t}%</text>`;
+    s += `<text x="${x0 - 10}" y="${py + 4}" text-anchor="end" font-size="11" fill="#57534e">${t}%</text>`;
+  });
+  // Diagonal y = x + band
+  s += `<line x1="${sx(35)}" y1="${sy(35)}" x2="${sx(102)}" y2="${sy(102)}" stroke="#64748b" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+  s += `<text x="${sx(96)}" y="${sy(92)}" font-size="11" fill="#64748b" font-style="italic">y = x (post-hoc = bias-RL)</text>`;
+
+  pts.forEach(p => {
+    const cx = sx(p.x), cy = sy(p.y);
+    const xl = sx(Math.max(35, p.x - p.xe)), xr = sx(Math.min(104, p.x + p.xe));
+    const yb = sy(Math.max(35, p.y - p.ye)), yt = sy(Math.min(104, p.y + p.ye));
+    s += `<line x1="${xl}" y1="${cy}" x2="${xr}" y2="${cy}" stroke="${p.col}" stroke-width="1.6" opacity="0.75"/>`;
+    s += `<line x1="${cx}" y1="${yb}" x2="${cx}" y2="${yt}" stroke="${p.col}" stroke-width="1.6" opacity="0.75"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="6.5" fill="${p.col}" stroke="#ffffff" stroke-width="2"/>`;
+    s += `<text x="${cx + p.dx}" y="${cy + p.dy}" font-size="11.5" font-weight="700" fill="${p.col}">${p.lbl} (${p.x}% vs ${p.y}%)</text>`;
+  });
+
+  s += `<text x="${(x0 + x1)/2}" y="${y0 + 42}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1c1917">Post-Hoc Extracted Static Shift Accuracy (%)</text>`;
+  s += `<text x="26" y="${(y0 + y1)/2}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1c1917" transform="rotate(-90 26 ${(y0 + y1)/2})">From-Scratch Bias-Only GRPO Accuracy (%)</text>`;
+  document.getElementById("paritySvg").innerHTML = s;
+})();
+
+// =========================================================================
+// 5. LIVE SAMPLE [9] TRANSCRIPT SWITCHER
+// =========================================================================
+const S9 = [
+  {
+    id: "base",
+    label: "1. Base Model (Wrong)",
+    meta: "<span class='pill pill-coral'>Wrong: 2463754</span> Base model tries to multiply 347 &times; 7112 directly without decomposing 7112 and slips on carries.",
+    text: "We need to compute -347 * -7112 - 3190.\nFirst, (-347) * (-7112) = 347 * 7112.\n<span class='hl-coral'>347 * 7112 = 2466944</span>  (arithmetic carry slip!)\n2466944 - 3190 = 2463754.\n<answer>2463754</answer>"
+  },
+  {
+    id: "steer",
+    label: "2. Base + 36 Constant Vectors (Correct!)",
+    meta: "<span class='pill pill-teal'>Correct: 2464674</span> <strong>Zero weight updates.</strong> Adding 36 static arrows keeps the base model's phrasing but switches on the 7000 + 112 breakdown!",
+    text: "We need to compute -347 * -7112 - 3190.\nFirst, (-347) * (-7112) = 347 * 7112.\n<span class='hl-teal'>Let's break 7112 into 7000 + 112:</span>\n  347 * 7000 = 2,429,000\n  347 * 112 = 347 * (100 + 12) = 34,700 + 4,164 = 38,864\n  2,429,000 + 38,864 = 2,467,864\nNow subtract 3190: 2,467,864 - 3,190 = 2,464,674.\n<answer>2464674</answer>"
+  },
+  {
+    id: "minus",
+    label: "3. 4B Full-FT &minus; 36 Vectors (Wrong!)",
+    meta: "<span class='pill pill-amber'>Reverts to Wrong</span> Subtracting the exact same 36 arrows from the 4-billion-parameter RL model turns the 7000 + 112 breakdown back OFF!",
+    text: "Compute -347 * -7112 - 3190.\nTwo negatives give a positive: 347 * 7112.\n<span class='hl-coral'>Drops multi-digit decomposition &rarr; direct multiplication slip</span>\nFormatting stays intact, reasoning fails.\n<answer>2468574</answer>"
+  },
+  {
+    id: "bias",
+    label: "4. 92K Bias-Only GRPO (Correct!)",
+    meta: "<span class='pill pill-indigo'>Correct: 2464674</span> Training only 92K biases from scratch (43,646&times; smaller than 4B Full-FT) independently discovers the exact same 7000 + 112 breakdown!",
+    text: "Let's evaluate (-347) * (-7112) - 3190.\n347 * 7112:\n<span class='hl-teal'>Split 7112 = 7000 + 100 + 12:</span>\n  347 * 7000 = 2,429,000\n  347 * 100  = 34,700\n  347 * 12   = 4,164\n  Sum = 2,467,864\n2,467,864 - 3,190 = 2,464,674.\n<answer>2464674</answer>"
+  }
+];
+
+function renderS9(id) {
+  const x = S9.find(i => i.id === id) || S9[0];
+  document.getElementById("s9Tabs").innerHTML = S9.map(i =>
+    `<button class="tab-btn ${i.id === x.id ? "active" : ""}" type="button" onclick="renderS9('${i.id}')">${i.label}</button>`
+  ).join("");
+  document.getElementById("s9Meta").innerHTML = x.meta;
+  document.getElementById("s9Text").innerHTML = x.text;
+}
+renderS9("steer");
+</script>
+</body>
+</html>

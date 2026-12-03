@@ -1,0 +1,108 @@
+{
+  "leg_counting_s43": {
+    "ntok": 6882,
+    "base_plus_resid_steer": {
+      "mean_norm_ratio": 1.516,
+      "median_norm_ratio": 1.329,
+      "max_norm_ratio": 3.493,
+      "by_q_norm_ratio": [
+        1.231,
+        1.198,
+        1.382,
+        2.254
+      ],
+      "mean_rel_l2_err": 0.964,
+      "by_q_rel_l2_err": [
+        0.857,
+        0.893,
+        0.717,
+        1.389
+      ],
+      "mean_cos": 0.804,
+      "by_q_cos": [
+        0.744,
+        0.674,
+        0.873,
+        0.924
+      ]
+    },
+    "base_plus_mod_bias": {
+      "mean_norm_ratio": 0.508,
+      "median_norm_ratio": 0.501,
+      "max_norm_ratio": 0.762,
+      "by_q_norm_ratio": [
+        0.715,
+        0.552,
+        0.407,
+        0.357
+      ],
+      "mean_rel_l2_err": 0.667,
+      "by_q_rel_l2_err": [
+        0.57,
+        0.677,
+        0.699,
+        0.723
+      ],
+      "mean_cos": 0.817,
+      "by_q_cos": [
+        0.828,
+        0.768,
+        0.828,
+        0.844
+      ]
+    }
+  },
+  "math500_s43": {
+    "ntok": 7774,
+    "base_plus_resid_steer": {
+      "mean_norm_ratio": 1.57,
+      "median_norm_ratio": 1.438,
+      "max_norm_ratio": 2.331,
+      "by_q_norm_ratio": [
+        1.272,
+        1.253,
+        1.605,
+        2.151
+      ],
+      "mean_rel_l2_err": 0.836,
+      "by_q_rel_l2_err": [
+        0.581,
+        0.761,
+        0.765,
+        1.236
+      ],
+      "mean_cos": 0.898,
+      "by_q_cos": [
+        0.908,
+        0.795,
+        0.935,
+        0.953
+      ]
+    },
+    "base_plus_mod_bias": {
+      "mean_norm_ratio": 0.672,
+      "median_norm_ratio": 0.657,
+      "max_norm_ratio": 0.924,
+      "by_q_norm_ratio": [
+        0.85,
+        0.721,
+        0.549,
+        0.567
+      ],
+      "mean_rel_l2_err": 0.45,
+      "by_q_rel_l2_err": [
+        0.315,
+        0.414,
+        0.539,
+        0.534
+      ],
+      "mean_cos": 0.929,
+      "by_q_cos": [
+        0.946,
+        0.935,
+        0.921,
+        0.914
+      ]
+    }
+  }
+}

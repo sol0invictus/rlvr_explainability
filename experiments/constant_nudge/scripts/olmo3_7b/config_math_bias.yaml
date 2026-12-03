@@ -1,0 +1,60 @@
+# allenai/Olmo-3-1025-7B (7.3B stock pretrained base, Apache 2.0) — 131K Bias-Only GRPO on Competition MATH
+# 32 layers x 4096 = 131,072 params (0.0018% of 7.3B), pure bf16, zero base weight updates
+model:
+  name_or_path: allenai/Olmo-3-1025-7B
+  torch_dtype: bfloat16
+  attn_implementation: kernels-community/flash-attn2
+
+chat_template: "{% for m in messages %}{% if m['role']=='user' %}Question: {{ m['content'] }}\nSolve concisely without rambling. End with \\boxed{answer}.\nAnswer: Let's solve this concisely.\n{% endif %}{% endfor %}"
+
+bias_rl:
+  base_rms_path: experiments/constant_nudge/results/olmo3_7b/probe/base_resid_rms.json
+  scale_mult: 1.0
+
+vllm:
+  enabled: false
+
+environment:
+  name: math
+  dataset_name: DigitalLearningGmbH/MATH-lighteval
+  max_level: 5
+
+seed: 43
+
+training:
+  output_dir: experiments/constant_nudge/results/olmo3_7b/math_bias_rl
+  learning_rate: 3.0e-4
+  lr_scheduler_type: constant
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  max_steps: 100
+  loss_type: dapo
+  scale_rewards: "none"
+  beta: 0.0
+  epsilon_high: 5.0
+  mask_truncated_completions: true
+  gradient_checkpointing: true
+  bf16: true
+  logging_steps: 1
+  save_strategy: steps
+  save_steps: 50
+  save_total_limit: null
+  save_only_model: true
+  dataloader_num_workers: 0
+  report_to: ["tensorboard"]
+
+generation:
+  num_generations: 4
+  generation_batch_size: 4
+  max_completion_length: 768
+  temperature: 1.0
+
+system_prompt: >
+  Please reason step by step, and put your final answer within \boxed{}.
+
+generation_logging:
+  enabled: true
+  every_n_steps: 25
+  print_n_examples: 2

@@ -1,0 +1,111 @@
+{
+  "model": "Qwen/Qwen2.5-7B",
+  "dataset": "openai/gsm8k",
+  "N": 500,
+  "causal": {
+    "base": {
+      "acc": 0.19,
+      "boxed_rate": 0.406,
+      "cutoff_rate": 0.082,
+      "mean_chars": 1039.2,
+      "num_samples": 500,
+      "elapsed_s": 99.8
+    },
+    "rand_resid_steer": {
+      "acc": 0.132,
+      "boxed_rate": 0.35,
+      "cutoff_rate": 0.136,
+      "mean_chars": 1064.9,
+      "num_samples": 500,
+      "elapsed_s": 100.9
+    },
+    "static_mod_bias": {
+      "acc": 0.776,
+      "boxed_rate": 0.866,
+      "cutoff_rate": 0.0,
+      "mean_chars": 935.6,
+      "num_samples": 500,
+      "elapsed_s": 75.6
+    },
+    "bias_rl_step100": {
+      "acc": 0.89,
+      "boxed_rate": 0.974,
+      "cutoff_rate": 0.004,
+      "mean_chars": 976.3,
+      "num_samples": 500,
+      "elapsed_s": 78.3
+    },
+    "full_lora": {
+      "acc": 0.874,
+      "boxed_rate": 0.998,
+      "cutoff_rate": 0.002,
+      "mean_chars": 981.6,
+      "num_samples": 500,
+      "elapsed_s": 112.5
+    },
+    "cond_only": {
+      "acc": 0.888,
+      "boxed_rate": 0.998,
+      "cutoff_rate": 0.0,
+      "mean_chars": 989.2,
+      "num_samples": 500,
+      "elapsed_s": 116.5
+    }
+  },
+  "mcnemar": {
+    "vs_base": {
+      "rand_resid_steer": {
+        "n10": 32,
+        "n01": 61,
+        "p_exact": 0.003461853491442379
+      },
+      "static_mod_bias": {
+        "n10": 297,
+        "n01": 4,
+        "p_exact": 1.6680691011232558e-82
+      },
+      "bias_rl_step100": {
+        "n10": 354,
+        "n01": 4,
+        "p_exact": 2.3185528522837006e-99
+      },
+      "full_lora": {
+        "n10": 346,
+        "n01": 4,
+        "p_exact": 5.421793993379864e-97
+      },
+      "cond_only": {
+        "n10": 352,
+        "n01": 3,
+        "p_exact": 2.0320417756119436e-100
+      }
+    },
+    "vs_full": {
+      "base": {
+        "n10": 4,
+        "n01": 346,
+        "p_exact": 5.421793993379864e-97
+      },
+      "rand_resid_steer": {
+        "n10": 2,
+        "n01": 373,
+        "p_exact": 1.8322169597193276e-108
+      },
+      "static_mod_bias": {
+        "n10": 25,
+        "n01": 74,
+        "p_exact": 8.505991593882261e-07
+      },
+      "bias_rl_step100": {
+        "n10": 34,
+        "n01": 26,
+        "p_exact": 0.36629400670329104
+      },
+      "cond_only": {
+        "n10": 21,
+        "n01": 14,
+        "p_exact": 0.31050465907901525
+      }
+    }
+  }
+}

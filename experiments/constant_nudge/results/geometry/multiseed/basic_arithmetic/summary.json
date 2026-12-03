@@ -1,0 +1,50 @@
+{
+  "task": "basic_arithmetic",
+  "N": 200,
+  "seeds": {
+    "42": {
+      "bias_rl": {
+        "acc": 0.84,
+        "acc_strict": 0.84,
+        "acc_first50": 0.84,
+        "format_rate": 0.915,
+        "num_samples": 200,
+        "cutoff_rate": 0.08,
+        "mean_chars": 596.5
+      }
+    },
+    "43": {
+      "bias_rl": {
+        "acc": 0.87,
+        "acc_strict": 0.87,
+        "acc_first50": 0.82,
+        "format_rate": 0.925,
+        "num_samples": 200,
+        "cutoff_rate": 0.075,
+        "mean_chars": 555.2
+      }
+    },
+    "44": {
+      "bias_rl": {
+        "acc": 0.89,
+        "acc_strict": 0.89,
+        "acc_first50": 0.8,
+        "format_rate": 0.94,
+        "num_samples": 200,
+        "cutoff_rate": 0.06,
+        "mean_chars": 525.2
+      }
+    }
+  },
+  "aggregate": {
+    "bias_rl": {
+      "mean": 0.8667,
+      "sd": 0.0252,
+      "values": [
+        0.84,
+        0.87,
+        0.89
+      ]
+    }
+  }
+}

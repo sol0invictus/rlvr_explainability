@@ -1,0 +1,11 @@
+{
+  "mod_r2": {
+    "learned": 0.7703,
+    "random": 0.4184
+  },
+  "resid_r2": {
+    "learned": 0.0327,
+    "random": 0.0074
+  },
+  "ntok": 12101
+}

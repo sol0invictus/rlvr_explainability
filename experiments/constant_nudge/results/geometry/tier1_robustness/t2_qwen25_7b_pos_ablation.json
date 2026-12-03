@@ -1,0 +1,63 @@
+{
+  "model": "Qwen/Qwen2.5-7B",
+  "N": 200,
+  "results": {
+    "base": {
+      "acc": 0.415,
+      "boxed_rate": 0.71,
+      "cutoff_rate": 0.115,
+      "mean_chars": 1311.3,
+      "elapsed_s": 330.2
+    },
+    "prefill_only": {
+      "acc": 0.55,
+      "boxed_rate": 0.785,
+      "cutoff_rate": 0.105,
+      "mean_chars": 1330.1,
+      "elapsed_s": 365.8
+    },
+    "prefill_plus_first_4": {
+      "acc": 0.535,
+      "boxed_rate": 0.78,
+      "cutoff_rate": 0.125,
+      "mean_chars": 1374.3,
+      "elapsed_s": 326.8
+    },
+    "first_4_gen": {
+      "acc": 0.445,
+      "boxed_rate": 0.715,
+      "cutoff_rate": 0.115,
+      "mean_chars": 1335.1,
+      "elapsed_s": 318.5
+    },
+    "after_32_gen": {
+      "acc": 0.425,
+      "boxed_rate": 0.735,
+      "cutoff_rate": 0.1,
+      "mean_chars": 1283.4,
+      "elapsed_s": 358.2
+    },
+    "decode_only": {
+      "acc": 0.46,
+      "boxed_rate": 0.745,
+      "cutoff_rate": 0.105,
+      "mean_chars": 1321.0,
+      "elapsed_s": 362.5
+    },
+    "all": {
+      "acc": 0.61,
+      "boxed_rate": 0.865,
+      "cutoff_rate": 0.085,
+      "mean_chars": 1350.4,
+      "elapsed_s": 363.8
+    }
+  },
+  "recovery_frac": {
+    "prefill_only": 0.692,
+    "prefill_plus_first_4": 0.615,
+    "first_4_gen": 0.154,
+    "after_32_gen": 0.051,
+    "decode_only": 0.231,
+    "all": 1.0
+  }
+}

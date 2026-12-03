@@ -1,0 +1,176 @@
+\begin{thebibliography}{23}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Adila et~al.(2026)Adila, Cooper, Yun, Trost, and
+  Sala]{adila2026weight}
+Dyah Adila, John Cooper, Alexander Yun, Avi Trost, and Frederic Sala.
+\newblock Weight updates as activation shifts: A principled framework for
+  steering.
+\newblock \emph{arXiv preprint arXiv:2603.00425}, 2026.
+
+\bibitem[Bakouch et~al.(2025)Bakouch, Ben~Allal, Lozhkov, Tazi, Tunstall,
+  Pati{\~n}o, Beeching, Roucher, Reedi, Gallou{\'e}dec,
+  et~al.]{bakouch2025smollm3}
+Elie Bakouch, Loubna Ben~Allal, Anton Lozhkov, Nouamane Tazi, Lewis Tunstall,
+  Carlos~Miguel Pati{\~n}o, Edward Beeching, Aymeric Roucher, Aksel~Joonas
+  Reedi, Quentin Gallou{\'e}dec, et~al.
+\newblock Smollm3: smol, multilingual, long-context reasoner.
+\newblock \url{https://huggingface.co/blog/smollm3}, 2025.
+
+\bibitem[Ben~Zaken et~al.(2022)Ben~Zaken, Goldberg, and
+  Ravfogel]{zaken2022bitfit}
+Elad Ben~Zaken, Yoav Goldberg, and Shauli Ravfogel.
+\newblock Bitfit: Simple parameter-efficient fine-tuning for transformer-based
+  masked language-models.
+\newblock In \emph{Proceedings of the 60th Annual Meeting of the Association
+  for Computational Linguistics (ACL)}, 2022.
+
+\bibitem[Cai et~al.(2026)Cai, Cao, Yin, Xu, Yang, Wu, Wang, Wang, Liu, Yang,
+  Sun, Liu, and Fang]{cai2026learning}
+Yuchen Cai, Ding Cao, Qixiang Yin, Xin Xu, Kai Yang, Siye Wu, Pengyuan Wang,
+  Jiaxuan Wang, Weijie Liu, Saiyong Yang, Guangzhong Sun, Guiquan Liu, and
+  Junfeng Fang.
+\newblock Learning to steer, steering to see: Unveiling the geometry of rlvr in
+  large language models via trainable vectors.
+\newblock \emph{arXiv preprint arXiv:2609.34344}, 2026.
+
+\bibitem[Du et~al.(2026)Du, Tang, Duan, and Liu]{du2026fixedsae}
+Lingheng Du, Yiming Tang, Xufeng Duan, and Dianbo Liu.
+\newblock What does an llm learn from reinforcement learning? a mechanistic
+  interpretability perspective with fixed-sae track.
+\newblock \emph{arXiv preprint arXiv:2609.15064}, 2026.
+
+\bibitem[Ethayarajh(2019)]{ethayarajh2019contextual}
+Kawin Ethayarajh.
+\newblock How contextual are contextualized word representations? comparing the
+  geometry of bert, elmo, and gpt-2 embeddings.
+\newblock \emph{arXiv preprint arXiv:1909.00512}, 2019.
+
+\bibitem[Guo et~al.(2025)Guo, Yang, Zhang, Song, Zhang, Xu, Zhu, Ma, Wang, Bi,
+  et~al.]{guo2025deepseekr1}
+Daya Guo, Dejian Yang, Haowei Zhang, Junxiao Song, Ruoyu Zhang, Runxin Xu,
+  Qihao Zhu, Shirong Ma, Peiyi Wang, Xiao Bi, et~al.
+\newblock Deepseek-r1: Incentivizing reasoning capability in llms via
+  reinforcement learning.
+\newblock \emph{arXiv preprint arXiv:2501.12948}, 2025.
+
+\bibitem[Hendrycks et~al.(2021)Hendrycks, Burns, Kadavath, Arora, Basart, Tang,
+  Song, and Steinhardt]{hendrycks2021math}
+Dan Hendrycks, Collin Burns, Saurav Kadavath, Akul Arora, Steven Basart, Eric
+  Tang, Dawn Song, and Jacob Steinhardt.
+\newblock Measuring mathematical problem solving with the math dataset.
+\newblock In \emph{NeurIPS Datasets and Benchmarks}, 2021.
+
+\bibitem[Lightman et~al.(2023)Lightman, Kosaraju, Burda, Edwards, Baker, Lee,
+  Leike, Schulman, Sutskever, and Cobbe]{lightman2023lets}
+Hunter Lightman, Vineet Kosaraju, Yura Burda, Harri Edwards, Bowen Baker, Teddy
+  Lee, Jan Leike, John Schulman, Ilya Sutskever, and Karl Cobbe.
+\newblock Let's verify step by step.
+\newblock \emph{arXiv preprint arXiv:2305.20050}, 2023.
+
+\bibitem[Lin et~al.(2026)Lin, Fang, and Yan]{lin2026steepest}
+Qihong Lin, Wenyi Fang, and Huabing Yan.
+\newblock Steepest paths first: The initial fisher geometry of reasoning rl.
+\newblock \emph{arXiv preprint arXiv:2611.39758}, 2026.
+
+\bibitem[Liu et~al.(2022)Liu, Tam, Muqeeth, Mohta, Huang, Bansal, and
+  Raffel]{liu2022fewshot}
+Haokun Liu, Derek Tam, Mohammed Muqeeth, Jay Mohta, Tenghao Huang, Mohit
+  Bansal, and Colin Raffel.
+\newblock Few-shot parameter-efficient fine-tuning is better and cheaper than
+  in-context learning.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}, 2022.
+
+\bibitem[Meral et~al.(2026)Meral, Oktay, Helbling, Kara, Chau, and
+  Yanardag]{meral2026diffusion}
+Tuna Han~Salih Meral, Kaan Oktay, Alec Helbling, Atakan Kara, Duen~Horng Chau,
+  and Pinar Yanardag.
+\newblock Rl post-training in diffusion transformers is activation steering.
+\newblock \emph{arXiv preprint arXiv:2611.26627}, 2026.
+
+\bibitem[{Qwen Team}(2024)]{qwen25technical2024}
+{Qwen Team}.
+\newblock Qwen2.5 technical report.
+\newblock \emph{arXiv preprint arXiv:2412.15115}, 2024.
+
+\bibitem[{Qwen Team}(2025)]{qwen3technical2025}
+{Qwen Team}.
+\newblock Qwen3 technical report.
+\newblock \emph{arXiv preprint arXiv:2505.09388}, 2025.
+
+\bibitem[Shao et~al.(2024)Shao, Wang, Zhu, Xu, Song, Bi, Zhang, Zhang, Li, Wu,
+  et~al.]{shao2024deepseekmath}
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei
+  Zhang, Mingchuan Zhang, YK~Li, Y~Wu, et~al.
+\newblock Deepseekmath: Pushing the limits of mathematical reasoning in open
+  language models.
+\newblock \emph{arXiv preprint arXiv:2402.03300}, 2024.
+
+\bibitem[Sinii et~al.(2025{\natexlab{a}})Sinii, Balagansky, Gerasimov, Laptev,
+  Aksenov, Kurochkin, Gorbatovski, Shaposhnikov, and
+  Gavrilov]{sinii2025smallvectors}
+Viacheslav Sinii, Nikita Balagansky, Gleb Gerasimov, Daniil Laptev, Yaroslav
+  Aksenov, Vadim Kurochkin, Alexey Gorbatovski, Boris Shaposhnikov, and Daniil
+  Gavrilov.
+\newblock Small vectors, big effects: A mechanistic study of rl-induced
+  reasoning via steering vectors.
+\newblock \emph{arXiv preprint arXiv:2509.06608}, 2025{\natexlab{a}}.
+
+\bibitem[Sinii et~al.(2025{\natexlab{b}})Sinii, Gorbatovski, Cherepanov,
+  Shaposhnikov, Balagansky, and Gavrilov]{sinii2025bias}
+Viacheslav Sinii, Alexey Gorbatovski, Artem Cherepanov, Boris Shaposhnikov,
+  Nikita Balagansky, and Daniil Gavrilov.
+\newblock Steering llm reasoning through bias-only adaptation.
+\newblock In \emph{Proceedings of the 2025 Conference on Empirical Methods in
+  Natural Language Processing (EMNLP)}, 2025{\natexlab{b}}.
+\newblock arXiv:2505.18706.
+
+\bibitem[Stojanovski et~al.(2025)Stojanovski, Stanley, Sharratt, Jones,
+  Adefioye, Kaddour, and K{\"o}pf]{stojanovski2025reasoninggym}
+Zafir Stojanovski, Oliver Stanley, Joe Sharratt, Richard Jones, Abdulhakeem
+  Adefioye, Jean Kaddour, and Andreas K{\"o}pf.
+\newblock Reasoning gym: Reasoning environments for reinforcement learning with
+  verifiable rewards.
+\newblock \emph{arXiv preprint arXiv:2505.24760}, 2025.
+
+\bibitem[Turner et~al.(2023)Turner, Thiergart, Leech, Udell, Vazquez, Mini, and
+  MacDiarmid]{turner2023activation}
+Alexander~Matt Turner, Lisa Thiergart, Gavin Leech, David Udell, Juan~J
+  Vazquez, Ulisse Mini, and Monte MacDiarmid.
+\newblock Activation addition: Steering language models without optimization.
+\newblock \emph{arXiv preprint arXiv:2308.10248}, 2023.
+
+\bibitem[Vakada et~al.(2026)Vakada, Li, and Ji]{vakada2026labelfree}
+Naveen Vakada, Mingyuan Li, and Shaoxiong Ji.
+\newblock Label-free steering: Compressing test-time reinforcement learning
+  into bias-only subspaces.
+\newblock \emph{arXiv preprint arXiv:2609.18587}, 2026.
+
+\bibitem[Venhoff et~al.(2025)Venhoff, Arcuschin, Torr, Conmy, and
+  Nanda]{venhoff2025base}
+Constantin Venhoff, Iv{\'a}n Arcuschin, Philip Torr, Arthur Conmy, and Neel
+  Nanda.
+\newblock Base models know how to reason, thinking models learn when.
+\newblock \emph{arXiv preprint arXiv:2510.07364}, 2025.
+
+\bibitem[Yu et~al.(2025)Yu, Zhang, Zhu, Yuan, Zuo, Yue, Fan, Liu, Liu, Liu,
+  et~al.]{yu2025dapo}
+Qiying Yu, Zheng Zhang, Ruofei Zhu, Yufeng Yuan, Xiaochen Zuo, Yu~Yue, Tiantian
+  Fan, Gaohong Liu, Lingjun Liu, Xin Liu, et~al.
+\newblock Dapo: An open-source llm reinforcement learning system at scale.
+\newblock \emph{arXiv preprint arXiv:2503.14476}, 2025.
+
+\bibitem[Yue et~al.(2025)Yue, Chen, Lu, Zhao, Wang, Song, and
+  Huang]{yue2025does}
+Yang Yue, Zhiqi Chen, Rui Lu, Andrew Zhao, Zhaokai Wang, Shiji Song, and Gao
+  Huang.
+\newblock Does reinforcement learning really incentivize reasoning capacity in
+  llms beyond the base model?
+\newblock \emph{arXiv preprint arXiv:2504.13837}, 2025.
+
+\end{thebibliography}

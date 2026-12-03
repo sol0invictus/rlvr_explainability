@@ -1,0 +1,77 @@
+# ============================================================================
+# Cross-family replication: HuggingFaceTB/SmolLM3-3B (NO custom SFT warmstart!)
+# Clean r=8 LoRA GRPO on leg_counting (pure binary {0, 1} reward, /no_think)
+# Probe N=64: acc=0.281, strict=0.281, fmt=0.92, cut=0.00, chars=707
+# ============================================================================
+
+model:
+  name_or_path: HuggingFaceTB/SmolLM3-3B
+  torch_dtype: bfloat16
+  attn_implementation: sdpa
+
+lora:
+  enabled: true
+  r: 8
+  alpha: 32
+  dropout: 0.0
+  target_modules: all-linear
+  use_dora: false
+
+vllm:
+  enabled: true
+  mode: colocate
+  gpu_memory_utilization: 0.5
+  enable_sleep_mode: true
+  max_model_length: 1536
+
+environment:
+  name: reasoning_gym
+  task_name: leg_counting
+  samples: 5000
+  length_penalty: false
+  task_params: {}
+
+seed: 43
+
+training:
+  output_dir: experiments/constant_nudge/results/smollm3/leg_counting_r8
+  learning_rate: 5.0e-5
+  lr_scheduler_type: constant
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  max_steps: 250
+  loss_type: dapo
+  scale_rewards: "none"
+  beta: 0.0
+  epsilon_high: 5.0
+  mask_truncated_completions: true
+  gradient_checkpointing: true
+  bf16: true
+  logging_steps: 1
+  save_strategy: steps
+  save_steps: 50
+  save_total_limit: null
+  save_only_model: true
+  dataloader_num_workers: 0
+  report_to: ["tensorboard"]
+
+generation:
+  num_generations: 8
+  generation_batch_size: 8
+  max_completion_length: 1024
+  temperature: 1.0
+  stop_strings: ["</answer>"]
+
+system_prompt: |
+  /no_think
+  You are a helpful assistant. Think step-by-step concisely, then put your final answer inside <answer> and </answer> tags.
+
+validation:
+  enabled: false
+
+generation_logging:
+  enabled: true
+  every_n_steps: 25
+  print_n_examples: 2

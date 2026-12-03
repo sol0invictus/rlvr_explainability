@@ -1,0 +1,52 @@
+{
+  "leg_counting": {
+    "acc": 0.0,
+    "acc_strict": 0.0,
+    "acc_first50": 0.0,
+    "format_rate": 0.0,
+    "num_samples": 64,
+    "mean_chars": 2580.8,
+    "cutoff_rate": 0.375,
+    "elapsed_s": 83.6
+  },
+  "basic_arithmetic": {
+    "acc": 0.0,
+    "acc_strict": 0.0,
+    "acc_first50": 0.0,
+    "format_rate": 0.0,
+    "num_samples": 64,
+    "mean_chars": 2543.4,
+    "cutoff_rate": 0.5312,
+    "elapsed_s": 73.3
+  },
+  "base_conversion": {
+    "acc": 0.0,
+    "acc_strict": 0.0,
+    "acc_first50": 0.0,
+    "format_rate": 0.0,
+    "num_samples": 64,
+    "mean_chars": 2738.6,
+    "cutoff_rate": 0.5938,
+    "elapsed_s": 70.9
+  },
+  "syllogism": {
+    "acc": 0.09375,
+    "acc_strict": 0.0,
+    "acc_first50": 0.06,
+    "format_rate": 0.0,
+    "num_samples": 64,
+    "mean_chars": 3273.1,
+    "cutoff_rate": 0.1562,
+    "elapsed_s": 76.7
+  },
+  "countdown": {
+    "acc": 0.15625,
+    "acc_strict": 0.0,
+    "acc_first50": 0.16,
+    "format_rate": 0.0,
+    "num_samples": 64,
+    "mean_chars": 4090.7,
+    "cutoff_rate": 0.8438,
+    "elapsed_s": 106.6
+  }
+}

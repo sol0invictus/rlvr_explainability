@@ -1,0 +1,140 @@
+{
+  "curve": {
+    "base": {
+      "acc": 0.395,
+      "acc_strict": 0.395,
+      "acc_first50": 0.38,
+      "format_rate": 1.0,
+      "num_samples": 200,
+      "mean_chars": 380.225,
+      "cutoff_rate": 0.0,
+      "elapsed_s": 27.9
+    },
+    "step50": {
+      "acc": 0.645,
+      "acc_strict": 0.645,
+      "acc_first50": 0.7,
+      "format_rate": 1.0,
+      "num_samples": 200,
+      "mean_chars": 415.77,
+      "cutoff_rate": 0.0,
+      "elapsed_s": 52.8
+    },
+    "step100": {
+      "acc": 0.685,
+      "acc_strict": 0.685,
+      "acc_first50": 0.66,
+      "format_rate": 0.995,
+      "num_samples": 200,
+      "mean_chars": 492.225,
+      "cutoff_rate": 0.005,
+      "elapsed_s": 135.1
+    },
+    "step150": {
+      "acc": 0.79,
+      "acc_strict": 0.79,
+      "acc_first50": 0.8,
+      "format_rate": 0.995,
+      "num_samples": 200,
+      "mean_chars": 534.71,
+      "cutoff_rate": 0.005,
+      "elapsed_s": 136.4
+    },
+    "step200": {
+      "acc": 0.785,
+      "acc_strict": 0.785,
+      "acc_first50": 0.76,
+      "format_rate": 1.0,
+      "num_samples": 200,
+      "mean_chars": 524.875,
+      "cutoff_rate": 0.0,
+      "elapsed_s": 61.9
+    },
+    "step250": {
+      "acc": 0.79,
+      "acc_strict": 0.79,
+      "acc_first50": 0.78,
+      "format_rate": 1.0,
+      "num_samples": 200,
+      "mean_chars": 572.23,
+      "cutoff_rate": 0.0,
+      "elapsed_s": 67.4
+    }
+  },
+  "extract": {
+    "step150": {
+      "ckpt_name": "step150",
+      "ckpt_path": "experiments/countdown_lora/results/other_tasks/leg_counting_clean/r8/checkpoint-150",
+      "ntok": 13037,
+      "mod_r2": {
+        "learned": {
+          "overall": 0.7724,
+          "by_q": {
+            "q0": 0.4707,
+            "q1": 0.5484,
+            "q2": 0.4932,
+            "q3": 0.5423
+          }
+        },
+        "random": {
+          "overall": 0.4201,
+          "by_q": {
+            "q0": 0.3447,
+            "q1": 0.3225,
+            "q2": 0.3057,
+            "q3": 0.3035
+          }
+        }
+      },
+      "resid_r2": {
+        "learned": {
+          "overall": 0.3601,
+          "by_q": {
+            "q0": 0.2071,
+            "q1": 0.0902,
+            "q2": 0.0744,
+            "q3": 0.1366
+          }
+        },
+        "random": {
+          "overall": 0.007,
+          "by_q": {
+            "q0": 0.038,
+            "q1": 0.0168,
+            "q2": 0.0055,
+            "q3": 0.0083
+          }
+        }
+      },
+      "cross_cos": {
+        "countdown_r8|countdown": {
+          "mean": 0.2159,
+          "by_q": {
+            "q0": 0.0759,
+            "q1": 0.0014,
+            "q2": 0.3017,
+            "q3": 0.4844
+          }
+        },
+        "syllogism_r8|syllogism": {
+          "mean": 0.034,
+          "by_q": {
+            "q0": -0.0478,
+            "q1": -0.0656,
+            "q2": 0.1147,
+            "q3": 0.1346
+          }
+        },
+        "shortest_path_r8|shortest_path": {
+          "mean": 0.1321,
+          "by_q": {
+            "q0": 0.0089,
+            "q1": 0.009,
+            "q2": 0.168,
+            "q3": 0.3424
+          }
+        }
+      }
+    }
+  }
+}

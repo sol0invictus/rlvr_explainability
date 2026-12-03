@@ -1,0 +1,47 @@
+{
+  "leg_counting": {
+    "acc": 0.77,
+    "acc_strict": 0.77,
+    "acc_first50": 0.8,
+    "format_rate": 0.97,
+    "num_samples": 100,
+    "cutoff_rate": 0.03,
+    "mean_chars": 1037.2,
+    "elapsed_s": 54.9
+  },
+  "basic_arithmetic": {
+    "acc": 0.91,
+    "acc_strict": 0.91,
+    "acc_first50": 0.86,
+    "format_rate": 0.91,
+    "num_samples": 100,
+    "cutoff_rate": 0.09,
+    "mean_chars": 629.1,
+    "elapsed_s": 53.8
+  },
+  "countdown": {
+    "acc": 0.44,
+    "acc_strict": 0.43,
+    "acc_first50": 0.42,
+    "format_rate": 0.43,
+    "num_samples": 100,
+    "cutoff_rate": 0.57,
+    "mean_chars": 1545.9,
+    "elapsed_s": 57.1
+  },
+  "math500_n100": {
+    "acc": 0.71,
+    "acc_strict": 0.71,
+    "format_rate": 0.8,
+    "cutoff_rate": 0.2,
+    "mean_chars": 1770.1,
+    "num_samples": 100,
+    "elapsed_s": 85.5
+  },
+  "base_resid_rms_preview": {
+    "L0": 0.14004,
+    "L17": 3.7854,
+    "L35": 8.04535,
+    "ntok": 8710
+  }
+}

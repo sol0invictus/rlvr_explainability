@@ -1,0 +1,190 @@
+{
+  "extract": {
+    "ntok": 9418,
+    "tau_fro_norm": 0.8663,
+    "mod_r2": {
+      "learned": {
+        "overall": 0.7106,
+        "by_q": {
+          "q0": 0.6366,
+          "q1": 0.6522,
+          "q2": 0.6732,
+          "q3": 0.6654
+        }
+      },
+      "random": 0.4804
+    },
+    "resid_r2": {
+      "learned": {
+        "overall": 0.3337,
+        "by_q": {
+          "q0": 0.1796,
+          "q1": 0.1074,
+          "q2": 0.0938,
+          "q3": 0.1494
+        }
+      },
+      "random": 0.0002
+    },
+    "cross_cos": {
+      "countdown_r8|countdown": {
+        "mean": 0.3469,
+        "by_q": {
+          "q0": 0.3263,
+          "q1": 0.0243,
+          "q2": 0.4622,
+          "q3": 0.5751
+        }
+      },
+      "syllogism_r8|syllogism": {
+        "mean": 0.1859,
+        "by_q": {
+          "q0": 0.0854,
+          "q1": 0.0979,
+          "q2": 0.2897,
+          "q3": 0.2706
+        }
+      },
+      "shortest_path_r8|shortest_path": {
+        "mean": 0.1477,
+        "by_q": {
+          "q0": 0.0561,
+          "q1": 0.0915,
+          "q2": 0.1443,
+          "q3": 0.2992
+        }
+      },
+      "leg_counting_r8": {
+        "mean": 0.3858,
+        "by_q": {
+          "q0": 0.1264,
+          "q1": 0.2282,
+          "q2": 0.5623,
+          "q3": 0.6264
+        }
+      }
+    }
+  },
+  "causal": {
+    "base": {
+      "acc": 0.63,
+      "acc_strict": 0.615,
+      "acc_first50": 0.56,
+      "format_rate": 0.86,
+      "num_samples": 200,
+      "mean_chars": 274.39,
+      "cutoff_rate": 0.025,
+      "elapsed_s": 56.7
+    },
+    "rand_resid_steer": {
+      "acc": 0.545,
+      "acc_strict": 0.54,
+      "acc_first50": 0.56,
+      "format_rate": 0.84,
+      "num_samples": 200,
+      "mean_chars": 212.09,
+      "cutoff_rate": 0.005,
+      "elapsed_s": 58.7
+    },
+    "resid_steer_all": {
+      "acc": 0.83,
+      "acc_strict": 0.785,
+      "acc_first50": 0.82,
+      "format_rate": 0.96,
+      "num_samples": 200,
+      "mean_chars": 368.175,
+      "cutoff_rate": 0.03,
+      "elapsed_s": 60.4
+    },
+    "resid_steer_0.5": {
+      "acc": 0.705,
+      "acc_strict": 0.685,
+      "acc_first50": 0.74,
+      "format_rate": 0.92,
+      "num_samples": 200,
+      "mean_chars": 352.18,
+      "cutoff_rate": 0.04,
+      "elapsed_s": 60.2
+    },
+    "resid_steer_1.5": {
+      "acc": 0.86,
+      "acc_strict": 0.83,
+      "acc_first50": 0.82,
+      "format_rate": 0.925,
+      "num_samples": 200,
+      "mean_chars": 456.245,
+      "cutoff_rate": 0.07,
+      "elapsed_s": 62.6
+    },
+    "resid_steer_q1": {
+      "acc": 0.655,
+      "acc_strict": 0.65,
+      "acc_first50": 0.66,
+      "format_rate": 0.88,
+      "num_samples": 200,
+      "mean_chars": 309.435,
+      "cutoff_rate": 0.035,
+      "elapsed_s": 57.3
+    },
+    "static_mod_bias": {
+      "acc": 0.695,
+      "acc_strict": 0.68,
+      "acc_first50": 0.7,
+      "format_rate": 0.94,
+      "num_samples": 200,
+      "mean_chars": 296.08,
+      "cutoff_rate": 0.025,
+      "elapsed_s": 65.1
+    },
+    "cross_cnt_resid_steer": {
+      "acc": 0.71,
+      "acc_strict": 0.69,
+      "acc_first50": 0.66,
+      "format_rate": 0.9,
+      "num_samples": 200,
+      "mean_chars": 338.17,
+      "cutoff_rate": 0.085,
+      "elapsed_s": 59.1
+    },
+    "cross_leg_resid_steer": {
+      "acc": 0.685,
+      "acc_strict": 0.685,
+      "acc_first50": 0.7,
+      "format_rate": 0.995,
+      "num_samples": 200,
+      "mean_chars": 302.325,
+      "cutoff_rate": 0.005,
+      "elapsed_s": 56.5
+    },
+    "full_ft": {
+      "acc": 0.94,
+      "acc_strict": 0.935,
+      "acc_first50": 0.92,
+      "format_rate": 0.98,
+      "num_samples": 200,
+      "mean_chars": 409.83,
+      "cutoff_rate": 0.02,
+      "elapsed_s": 56.8
+    },
+    "full_minus_resid_mean": {
+      "acc": 0.73,
+      "acc_strict": 0.73,
+      "acc_first50": 0.66,
+      "format_rate": 0.945,
+      "num_samples": 200,
+      "mean_chars": 385.57,
+      "cutoff_rate": 0.055,
+      "elapsed_s": 57.9
+    },
+    "cond_only": {
+      "acc": 0.89,
+      "acc_strict": 0.89,
+      "acc_first50": 0.86,
+      "format_rate": 0.975,
+      "num_samples": 200,
+      "mean_chars": 395.42,
+      "cutoff_rate": 0.025,
+      "elapsed_s": 63.6
+    }
+  }
+}
