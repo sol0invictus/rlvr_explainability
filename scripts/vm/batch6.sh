@@ -15,7 +15,8 @@
 #       with batch 4's evals (note at every eval step, 8 samples, 16 + T=0.1 at 300; no note at 100 and 300). Step 300
 #       stays on /ephemeral for B2.
 #   B2  The note-transfer evals (transfer.py plan, 16 evals) on B's two step-300 checkpoints, $R/transfer/eval.
-#   A   q = 0.3 under both notes, seeds 1 and 2 (weak s1, strong s1, weak s2, strong s2), batch 4's evals.
+#   A   q = 0.3 under both notes, seeds 1 and 2 (weak s1, strong s1, weak s2, strong s2), batch 4's evals. A seed's
+#       pair starts only if both runs fit in the budget (scripts/vm/budget.sh room), so no seed has one note only.
 # Checkpoints stay on /ephemeral and are deleted once a run's evals are done; nothing goes to /ckpt.
 #
 # Budget: BUDGET_H (hours, 0 = none) caps this script's wall clock. Before each training run (and before B2) the
@@ -188,10 +189,18 @@ part_B2() {
     [ "$DRY" = 1 ] || [ "$(ls $TE | wc -l)" -ge 16 ] && for h in weak strong; do drop_300 hint_${h}_q09_seed3; done
 }
 
-part_A() {
-    for seed in 1 2; do for h in weak strong; do
-        hint_run $h 03 $seed $EST_A && drop_300 hint_${h}_q03_seed$seed
-    done; done
+part_A() {   # a seed's two runs (weak, strong) go ahead together or not at all (section 19 amendment)
+    local seed h need
+    for seed in 1 2; do
+        need=0
+        for h in weak strong; do
+            [ -f $E/hint_${h}_q03_seed$seed/step300/std/manifest.json ] || need=$(awk -v a=$need -v b=$EST_A 'BEGIN { print a + b }')
+        done
+        room q03_seed${seed}_pair $need || continue
+        for h in weak strong; do
+            hint_run $h 03 $seed $EST_A && drop_300 hint_${h}_q03_seed$seed
+        done
+    done
 }
 
 for p in $PARTS; do
