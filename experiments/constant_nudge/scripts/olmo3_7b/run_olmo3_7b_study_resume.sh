@@ -4,7 +4,6 @@
 set -euo pipefail
 
 cd /home/rlvr_experiments
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 PY=".venv-vllm/bin/python"
 RES="experiments/constant_nudge/results/olmo3_7b"
 SCR="experiments/constant_nudge/scripts/olmo3_7b"
@@ -27,13 +26,13 @@ fi
 
 if [ ! -f "$RES/math_r8/adapter_model.safetensors" ]; then
   log "START OLMo-3-7B MATH LoRA r=8 (pure bf16 HF)"
-  $PY train_grpo.py "$SCR/config_math_r8.yaml" --resume >> "$RES/train_math_r8.log" 2>&1
+  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True $PY train_grpo.py "$SCR/config_math_r8.yaml" --resume >> "$RES/train_math_r8.log" 2>&1
   log "DONE  OLMo-3-7B MATH LoRA r=8"
 fi
 
 if [ ! -f "$RES/math_bias_rl/bias_vectors.pt" ]; then
   log "START OLMo-3-7B MATH 131K Bias-Only GRPO (pure bf16 HF)"
-  $PY experiments/constant_nudge/scripts/bias_rl/train_bias_grpo.py "$SCR/config_math_bias.yaml" >> "$RES/train_math_bias.log" 2>&1
+  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True $PY experiments/constant_nudge/scripts/bias_rl/train_bias_grpo.py "$SCR/config_math_bias.yaml" >> "$RES/train_math_bias.log" 2>&1
   log "DONE  OLMo-3-7B MATH 131K Bias-Only GRPO"
 fi
 

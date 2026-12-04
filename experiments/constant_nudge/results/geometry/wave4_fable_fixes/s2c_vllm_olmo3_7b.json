@@ -1,0 +1,19 @@
+{
+  "olmo3_7b_seq_resid": {
+    "acc": 0.428,
+    "boxed_rate": 0.844,
+    "cutoff_rate": 0.058,
+    "mean_chars": 722.9,
+    "num_samples": 500,
+    "elapsed_s": 326.0
+  },
+  "twoshot_olmo3_7b_math500": {
+    "acc": 0.43,
+    "boxed_rate": 0.966,
+    "cutoff_rate": 0.034,
+    "mean_chars": 309.3,
+    "num_samples": 500,
+    "elapsed_s": 261.7
+  },
+  "elapsed_s": 624.4
+}

@@ -1,4 +1,4 @@
-\begin{thebibliography}{23}
+\begin{thebibliography}{27}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -58,6 +58,12 @@ Daya Guo, Dejian Yang, Haowei Zhang, Junxiao Song, Ruoyu Zhang, Runxin Xu,
   reinforcement learning.
 \newblock \emph{arXiv preprint arXiv:2501.12948}, 2025.
 
+\bibitem[Hendel et~al.(2023)Hendel, Geva, and Globerson]{hendel2023task}
+Roee Hendel, Mor Geva, and Amir Globerson.
+\newblock In-context learning creates task vectors.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  EMNLP 2023}, pp.\  9318--9333, 2023.
+
 \bibitem[Hendrycks et~al.(2021)Hendrycks, Burns, Kadavath, Arora, Basart, Tang,
   Song, and Steinhardt]{hendrycks2021math}
 Dan Hendrycks, Collin Burns, Saurav Kadavath, Akul Arora, Steven Basart, Eric
@@ -85,6 +91,12 @@ Haokun Liu, Derek Tam, Mohammed Muqeeth, Jay Mohta, Tenghao Huang, Mohit
   in-context learning.
 \newblock In \emph{Advances in Neural Information Processing Systems
   (NeurIPS)}, 2022.
+
+\bibitem[Liu et~al.(2024)Liu, Ye, Xing, and Zou]{liu2024incontext}
+Sheng Liu, Haotian Ye, Lei Xing, and James~Y Zou.
+\newblock In-context vectors: Making in context learning more effective and
+  controllable through latent space steering.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2024.
 
 \bibitem[Meral et~al.(2026)Meral, Oktay, Helbling, Kara, Chau, and
   Yanardag]{meral2026diffusion}
@@ -137,6 +149,22 @@ Zafir Stojanovski, Oliver Stanley, Joe Sharratt, Richard Jones, Abdulhakeem
 \newblock Reasoning gym: Reasoning environments for reinforcement learning with
   verifiable rewards.
 \newblock \emph{arXiv preprint arXiv:2505.24760}, 2025.
+
+\bibitem[{Team Olmo} et~al.(2025){Team Olmo}, Ettinger, Bertsch, Kuehl, Graham,
+  Heineman, Groeneveld, Brahman, Timbers, Ivison, et~al.]{olmo2025olmo3}
+{Team Olmo}, Allyson Ettinger, Amanda Bertsch, Bailey Kuehl, David Graham,
+  David Heineman, Dirk Groeneveld, Faeze Brahman, Finbarr Timbers, Hamish
+  Ivison, et~al.
+\newblock Olmo 3.
+\newblock \emph{arXiv preprint arXiv:2512.13961}, 2025.
+
+\bibitem[Todd et~al.(2024)Todd, Li, Sharma, Mueller, Wallace, and
+  Bau]{todd2024function}
+Eric Todd, Millicent~L Li, Arnab~Sen Sharma, Aaron Mueller, Byron~C Wallace,
+  and David Bau.
+\newblock Function vectors in large language models.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}, 2024.
 
 \bibitem[Turner et~al.(2023)Turner, Thiergart, Leech, Udell, Vazquez, Mini, and
   MacDiarmid]{turner2023activation}

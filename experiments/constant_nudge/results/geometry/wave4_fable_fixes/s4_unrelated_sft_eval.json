@@ -1,0 +1,46 @@
+{
+  "leg_counting": {
+    "full_unrelated_sft": {
+      "acc": 0.4,
+      "format_rate": 1.0
+    },
+    "unrelated_mod_bias": {
+      "acc": 0.42,
+      "format_rate": 1.0
+    },
+    "unrelated_resid_steer": {
+      "acc": 0.0,
+      "format_rate": 0.0
+    }
+  },
+  "math500_n200": {
+    "full_unrelated_sft": {
+      "acc": 0.475,
+      "acc_strict": 0.425,
+      "format_rate": 0.56,
+      "cutoff_rate": 0.135,
+      "mean_chars": 1143.6,
+      "num_samples": 200,
+      "elapsed_s": 209.8
+    },
+    "unrelated_mod_bias": {
+      "acc": 0.52,
+      "acc_strict": 0.475,
+      "format_rate": 0.605,
+      "cutoff_rate": 0.16,
+      "mean_chars": 1216.4,
+      "num_samples": 200,
+      "elapsed_s": 143.1
+    },
+    "unrelated_resid_steer": {
+      "acc": 0.0,
+      "acc_strict": 0.0,
+      "format_rate": 0.0,
+      "cutoff_rate": 1.0,
+      "mean_chars": 3069.9,
+      "num_samples": 200,
+      "elapsed_s": 329.9
+    }
+  },
+  "elapsed_s": 942.7
+}

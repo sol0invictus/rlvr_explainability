@@ -888,23 +888,26 @@ renderToy(35);
 // 2. STATIC ENERGY BARS (10 REAL SETUPS INCL. QWEN2.5-7B & SFT NULL)
 // =========================================================================
 const ENERGY_DATA = [
-  { name: "SmolLM3-3B (stock) leg_counting", val: 63.6, rand: 3.3, ratio: "q-avg 24.1% · 19.5&times;", col: "#0f766e" },
-  { name: "Qwen3-4B SFT countdown (r=8)", val: 41.8, rand: 0.1, ratio: "418&times; rand", col: "#0f766e" },
-  { name: "Qwen3-4B SFT leg SFT Null (0 RL!)", val: 34.2, rand: 0.7, ratio: "unw 12.3% · cos +0.76 vs GRPO", col: "#7e22ce" },
-  { name: "Qwen3-4B SFT basic_arith (4B Full-FT)", val: 33.4, rand: 0.02, ratio: "q-avg 13.3%", col: "#0f766e" },
-  { name: "Qwen3-4B SFT shortest_path (r=8)", val: 31.3, rand: 0.1, ratio: "313&times; rand", col: "#0f766e" },
-  { name: "Qwen3-4B SFT leg_counting (3 seeds)", val: 22.6, rand: 0.7, ratio: "&plusmn;12.1%", col: "#0f766e" },
-  { name: "Stock Qwen2.5-7B MATH-500 (0 SFT!)", val: 19.0, rand: 0.86, ratio: "unw 19.8% · 22&times; rand", col: "#0284c7" },
-  { name: "Qwen3-4B SFT syllogism (r=8)", val: 14.6, rand: 0.1, ratio: "146&times; rand", col: "#0f766e" },
-  { name: "Qwen3-4B SFT MATH-500 (3 seeds)", val: 12.2, rand: 0.02, ratio: "&plusmn;4.6%", col: "#0f766e" },
-  { name: "Stock Qwen3-4B-Inst leg_counting", val: 1.4, rand: 0.01, ratio: "sparse fact (woodlouse)", col: "#b45309" }
+  { name: "Stock Qwen2.5-7B MATH-500 (0 SFT!)", val: 19.8, rand: 1.6, ratio: "unw 19.8% · mod 83.6%", col: "#0284c7" },
+  { name: "Qwen3-4B WikiText-2 SFT Null (0 RL!)", val: 19.2, rand: 0.7, ratio: "unw 19.2% · mod 91.0% · 0 lift!", col: "#be123c" },
+  { name: "Qwen3-4B SFT countdown (r=8)", val: 18.9, rand: 0.1, ratio: "unw 18.9% · pool 41.8%", col: "#0f766e" },
+  { name: "Qwen3-4B SFT shortest_path (r=8)", val: 18.5, rand: 0.1, ratio: "unw 18.5% · mod 89.4%", col: "#0f766e" },
+  { name: "Qwen3-4B SFT syllogism (r=8)", val: 15.1, rand: 0.1, ratio: "unw 15.1% · mod 71.4%", col: "#0f766e" },
+  { name: "Qwen3-4B SFT MATH Task SFT (0 RL!)", val: 14.3, rand: 0.02, ratio: "unw 14.3% · cos +0.74 vs GRPO", col: "#7e22ce" },
+  { name: "Stock OLMo-3-7B MATH-500 (0 SFT!)", val: 14.0, rand: 1.0, ratio: "unw 14.0% · mod 54.7% (rand 24.5%)", col: "#15803d" },
+  { name: "Qwen3-4B SFT basic_arith (4B Full-FT)", val: 13.7, rand: 0.02, ratio: "unw 13.7% · pool 33.4%", col: "#3730a3" },
+  { name: "Qwen3-4B SFT leg Task SFT (0 RL!)", val: 12.3, rand: 0.7, ratio: "unw 12.3% · cos +0.76 vs GRPO", col: "#7e22ce" },
+  { name: "Qwen3-4B SFT leg_counting (r=8, s43)", val: 11.7, rand: 0.7, ratio: "unw 11.7% · mod 77.2%", col: "#0f766e" },
+  { name: "SmolLM3-3B (stock) leg_counting", val: 11.3, rand: 3.3, ratio: "unw 11.3% · mod 48.3%", col: "#0f766e" },
+  { name: "Qwen3-4B SFT MATH-500 (r=8, s43)", val: 11.0, rand: 0.02, ratio: "unw 11.0% · mod 76.6%", col: "#0f766e" },
+  { name: "Stock Qwen3-4B-Inst leg_counting", val: 8.1, rand: 0.01, ratio: "unw 8.1% · sparse fact (woodlouse)", col: "#b45309" }
 ];
 
 document.getElementById("energyBars").innerHTML = ENERGY_DATA.map(d => `
   <div class="bar-row">
     <div class="bar-label">${d.name}</div>
     <div class="bar-track">
-      <div class="bar-fill" style="width:${Math.max(1.8, (d.val / 70) * 100)}%;background:${d.col};"></div>
+      <div class="bar-fill" style="width:${Math.max(2.5, (d.val / 24) * 100)}%;background:${d.col};"></div>
     </div>
     <div class="bar-num"><strong>${d.val.toFixed(1)}%</strong> (${d.ratio})</div>
   </div>
@@ -919,16 +922,37 @@ const CAUSAL_TASKS = [
     label: "Stock Qwen2.5-7B MATH-500 (0 SFT!)",
     subtitle: "7.6B stock pretrained base (ZERO custom SFT) on full Competition MATH-500 (N=500, symbolic math_verify, 100 steps pure bf16 GRPO). Proves mutual redundancy at 7.6B scale!",
     bars: [
-      { lbl: "Base (Stock Qwen2.5-7B)", v: 41.2, col: "#64748b", note: "zero custom SFT" },
+      { lbl: "Base (Stock Qwen2.5-7B)", v: 41.2, col: "#64748b", note: "68% boxed · acc|box 60.6%" },
       { lbl: "Random 28 vectors (null)", v: 40.2, col: "#cbd5e1", note: "p=0.66" },
-      { lbl: "Post-hoc 28v (Base+28v)", v: 44.4, col: "#14b8a6", note: "overshoots 2.2&times;" },
-      { lbl: "Post-hoc ModBias (1&times;)", v: 57.8, col: "#0d9488", note: "+16.6 pts (79% of LoRA, p=3.4&times;10&minus;&sup1;&sup5;)" },
-      { lbl: "100K Bias-Only GRPO", v: 60.6, col: "#0f766e", note: "0.0013% params (92% of LoRA)" },
+      { lbl: "Post-hoc 28v (naive)", v: 44.4, col: "#14b8a6", note: "overshoots 2.1&times;" },
+      { lbl: "2-shot prompt baseline", v: 50.2, col: "#94a3b8", note: "92.4% boxed · acc|box 54.3%" },
+      { lbl: "Base + seq_resid (exact 1&times;)", v: 53.2, col: "#15803d", note: "+8.8 over naive 28v" },
+      { lbl: "Post-hoc ModBias (1&times;)", v: 57.8, col: "#0d9488", note: "+16.6 pts · acc|box 70.3%!" },
+      { lbl: "100K Bias-Only GRPO", v: 60.6, col: "#0f766e", note: "92% of LoRA · acc|box 68.7%" },
       { lbl: "Full LoRA &minus; rand (ctrl)", v: 61.2, col: "#94a3b8", note: "p=0.63 vs Full" },
-      { lbl: "Full LoRA r=8 (100 steps)", v: 62.2, col: "#3730a3", note: "+21.0 pts" },
-      { lbl: "cond_only (LoRA &minus; ModBias)", v: 63.0, col: "#6366f1", note: "104% (mutually redundant!)" }
+      { lbl: "Full LoRA r=8 (100 steps)", v: 62.2, col: "#3730a3", note: "+21.0 pts · acc|box 69.7%" },
+      { lbl: "cond_only (regenerates 0.88&times;)", v: 63.0, col: "#6366f1", note: "q3 cos +0.996 to Full RL" }
     ],
-    takeaway: "<strong>7.6B Zero-SFT Proof of Mutual Redundancy:</strong> On an untouched 7.6B pretrained base, zero-training <code>ModBias</code> recovers <strong>79%</strong> of LoRA's gain (+16.6 pts, p=3.4&times;10&minus;&sup1;&sup5;) — proving the static shift isn't just undoing custom SFT — while <code>cond_only</code> independently keeps <strong>63.0%</strong> (both pathways are sufficient on their own!)."
+    takeaway: "<strong>Beyond Formatting + Static Regeneration:</strong> Zero-training <code>ModBias</code> lifts <code>acc|boxed</code> from 60.6% &rarr; <strong>70.3%</strong> (beating 2-shot prompting's 50.2% / 54.3% <code>acc|boxed</code> despite 2-shot's 92.4% boxed rate!). Meanwhile <code>cond_only</code> keeps 63.0% because conditional weights <strong>regenerate</strong> 88% of Full RL's upper-layer static shift (q3 cos +0.996)."
+  },
+  {
+    id: "olmo3_7b",
+    label: "Stock OLMo-3-7B MATH-500 (0 SFT!)",
+    subtitle: "7.3B non-Qwen stock pretrained base (Apache 2.0, zero custom SFT, full 32-head MHA + QK-Norm) on full Competition MATH-500 (N=500). Sharp cross-family boundary!",
+    bars: [
+      { lbl: "Random 32 vectors (null)", v: 38.6, col: "#cbd5e1", note: "p=0.030" },
+      { lbl: "Base (Stock OLMo-3-7B)", v: 42.2, col: "#64748b", note: "86.4% boxed · acc|box 48.8%" },
+      { lbl: "Base + seq_resid (exact 1&times;)", v: 42.8, col: "#15803d", note: "exact 0.98&times; match still flat" },
+      { lbl: "2-shot prompt baseline", v: 43.0, col: "#94a3b8", note: "96.6% boxed · acc|box 44.5%" },
+      { lbl: "Post-hoc ModBias (1&times;)", v: 44.8, col: "#0d9488", note: "16% of LoRA (p=0.19 n.s.)" },
+      { lbl: "Post-hoc 32v (naive)", v: 45.2, col: "#14b8a6", note: "19% of LoRA (p=0.17 n.s.)" },
+      { lbl: "131K Bias-Only GRPO", v: 45.6, col: "#0f766e", note: "91.4% boxed · acc|box 49.9%" },
+      { lbl: "Full LoRA &minus; 32v", v: 53.0, col: "#b45309", note: "p=0.0043 vs Full" },
+      { lbl: "cond_only (regenerates 0.85&times;)", v: 56.0, col: "#6366f1", note: "q3 cos +0.989 · p=0.21 vs Full" },
+      { lbl: "Full LoRA &minus; rand (ctrl)", v: 56.4, col: "#94a3b8", note: "p=0.27 vs Full" },
+      { lbl: "Full LoRA r=8 (100 steps)", v: 58.2, col: "#3730a3", note: "+16.0 pts · acc|box 63.7%!" }
+    ],
+    takeaway: "<strong>Sharp Cross-Family Boundary:</strong> On stock OLMo-3-7B (half of Qwen's anisotropy, <code>rand mod R&sup2;=24.5%</code>), Bias-Only GRPO matches LoRA's 91.4% boxed rate yet leaves <code>acc|boxed</code> flat (48.8% &rarr; 49.9%). Full LoRA expands CoT (637 &rarr; 1,030 chars) and lifts <code>acc|boxed</code> to <strong>63.7%</strong> (+14.9 pts) — proving static shifts cannot match conditional LoRA on every 7B family."
   },
   {
     id: "qwen25_7b_gsm8k",
@@ -1052,8 +1076,9 @@ renderCausal("qwen25_7b");
 (function renderParity() {
   const pts = [
     { lbl: "SmolLM3-3B (Case 2)", x: 43.0, xe: 6.8, y: 43.5, ye: 6.8, col: "#b45309", dx: 12, dy: 14 },
-    { lbl: "Stock Qwen2.5-7B MATH (0 SFT!)", x: 57.8, xe: 4.3, y: 60.6, ye: 4.3, col: "#0284c7", dx: -185, dy: 24 },
-    { lbl: "Qwen3 MATH-500 (3s)", x: 62.1, xe: 3.4, y: 65.5, ye: 0.3, col: "#be123c", dx: -152, dy: -16 },
+    { lbl: "Stock OLMo-3-7B MATH (0 SFT!)", x: 44.8, xe: 4.4, y: 45.6, ye: 4.4, col: "#15803d", dx: 12, dy: -16 },
+    { lbl: "Stock Qwen2.5-7B MATH (0 SFT!)", x: 57.8, xe: 4.3, y: 60.6, ye: 4.3, col: "#0284c7", dx: -195, dy: 24 },
+    { lbl: "Qwen3 MATH-500 (3s)", x: 62.1, xe: 3.4, y: 65.5, ye: 0.3, col: "#be123c", dx: 14, dy: 6 },
     { lbl: "Leg Counting (3s)", x: 63.5, xe: 10.5, y: 74.7, ye: 8.8, col: "#0f766e", dx: -135, dy: -20 },
     { lbl: "4B Full-FT Arith (1x, 3s Bias)", x: 83.0, xe: 5.2, y: 86.7, ye: 2.5, col: "#3730a3", dx: -185, dy: 24 },
     { lbl: "Stock Qwen3-Inst (Case 3)", x: 81.0, xe: 5.4, y: 98.5, ye: 1.9, col: "#7e22ce", dx: -195, dy: 6 }

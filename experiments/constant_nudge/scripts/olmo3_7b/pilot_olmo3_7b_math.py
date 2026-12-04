@@ -84,17 +84,84 @@ def get_layers(model):
     raise AttributeError(f"Cannot find layers on {type(model)}")
 
 
-def install_vllm_hooks(llm, kind, vecs, scale=1.0, sign=1.0):
+def install_vllm_hooks(llm, kind, vecs, scale=1.0, sign=1.0, lora_ad=None):
     def _setup(model):
         if hasattr(model, "_cn_handles"):
             for h in model._cn_handles:
                 h.remove()
         model._cn_handles = []
-        if kind is None:
-            return
         dev = next(model.parameters()).device
         dtype = next(model.parameters()).dtype
         layers = get_layers(model)
+
+        # Optional exact LoRA forward hooks (avoids vLLM punica bug on TransformersForCausalLM)
+        if lora_ad is not None:
+            for l in range(L):
+                layer = layers[l]
+                if hasattr(layer.self_attn, "qkv_proj"):
+                    Aq, Bq = [t.to(dev) for t in lora_ad[(l, "self_attn.q_proj")]]
+                    Ak, Bk = [t.to(dev) for t in lora_ad[(l, "self_attn.k_proj")]]
+                    Av, Bv = [t.to(dev) for t in lora_ad[(l, "self_attn.v_proj")]]
+                    def mk_qkv(Aq=Aq, Bq=Bq, Ak=Ak, Bk=Bk, Av=Av, Bv=Bv):
+                        def h(mod, inp, out):
+                            x = inp[0].float()
+                            dq = (x @ Aq.T) @ Bq.T
+                            dk = (x @ Ak.T) @ Bk.T
+                            dv = (x @ Av.T) @ Bv.T
+                            d = torch.cat([dq, dk, dv], dim=-1).to(out[0].dtype if isinstance(out, tuple) else out.dtype)
+                            return (out[0] + d,) + out[1:] if isinstance(out, tuple) else out + d
+                        return h
+                    model._cn_handles.append(layer.self_attn.qkv_proj.register_forward_hook(mk_qkv()))
+                else:
+                    for k in ("q_proj", "k_proj", "v_proj"):
+                        A, B = [t.to(dev) for t in lora_ad[(l, f"self_attn.{k}")]]
+                        def mk_s(A=A, B=B):
+                            def h(mod, inp, out):
+                                d = ((inp[0].float() @ A.T) @ B.T).to(out[0].dtype if isinstance(out, tuple) else out.dtype)
+                                return (out[0] + d,) + out[1:] if isinstance(out, tuple) else out + d
+                            return h
+                        model._cn_handles.append(getattr(layer.self_attn, k).register_forward_hook(mk_s()))
+
+                Ao, Bo = [t.to(dev) for t in lora_ad[(l, "self_attn.o_proj")]]
+                def mk_o(A=Ao, B=Bo):
+                    def h(mod, inp, out):
+                        d = ((inp[0].float() @ A.T) @ B.T).to(out[0].dtype if isinstance(out, tuple) else out.dtype)
+                        return (out[0] + d,) + out[1:] if isinstance(out, tuple) else out + d
+                    return h
+                model._cn_handles.append(layer.self_attn.o_proj.register_forward_hook(mk_o()))
+
+                if hasattr(layer.mlp, "gate_up_proj"):
+                    Ag, Bg = [t.to(dev) for t in lora_ad[(l, "mlp.gate_proj")]]
+                    Au, Bu = [t.to(dev) for t in lora_ad[(l, "mlp.up_proj")]]
+                    def mk_gu(Ag=Ag, Bg=Bg, Au=Au, Bu=Bu):
+                        def h(mod, inp, out):
+                            x = inp[0].float()
+                            dg = (x @ Ag.T) @ Bg.T
+                            du = (x @ Au.T) @ Bu.T
+                            d = torch.cat([dg, du], dim=-1).to(out[0].dtype if isinstance(out, tuple) else out.dtype)
+                            return (out[0] + d,) + out[1:] if isinstance(out, tuple) else out + d
+                        return h
+                    model._cn_handles.append(layer.mlp.gate_up_proj.register_forward_hook(mk_gu()))
+                else:
+                    for k in ("gate_proj", "up_proj"):
+                        A, B = [t.to(dev) for t in lora_ad[(l, f"mlp.{k}")]]
+                        def mk_m(A=A, B=B):
+                            def h(mod, inp, out):
+                                d = ((inp[0].float() @ A.T) @ B.T).to(out[0].dtype if isinstance(out, tuple) else out.dtype)
+                                return (out[0] + d,) + out[1:] if isinstance(out, tuple) else out + d
+                            return h
+                        model._cn_handles.append(getattr(layer.mlp, k).register_forward_hook(mk_m()))
+
+                Ad, Bd = [t.to(dev) for t in lora_ad[(l, "mlp.down_proj")]]
+                def mk_d(A=Ad, B=Bd):
+                    def h(mod, inp, out):
+                        d = ((inp[0].float() @ A.T) @ B.T).to(out[0].dtype if isinstance(out, tuple) else out.dtype)
+                        return (out[0] + d,) + out[1:] if isinstance(out, tuple) else out + d
+                    return h
+                model._cn_handles.append(layer.mlp.down_proj.register_forward_hook(mk_d()))
+
+        if kind is None:
+            return
         if kind == "resid":
             for l in range(L):
                 v = (vecs[l] * (sign * scale)).to(dev, dtype=dtype)
@@ -164,15 +231,15 @@ def phase_eval_full():
         return
     tok = AutoTokenizer.from_pretrained(MODEL_ID)
     items, prompts = load_math500(tok, n=500)
+    lora_ad = load_adapter(LORA_DIR, "cpu")
     from vllm import LLM
-    from vllm.lora.request import LoRARequest
     llm = LLM(
         model=MODEL_ID, dtype="bfloat16", max_model_len=2048,
         gpu_memory_utilization=0.88, seed=9999,
-        enable_lora=True, max_lora_rank=16,
         enforce_eager=True, enable_prefix_caching=False, disable_log_stats=True,
     )
-    m, rows = run_eval(llm, items, prompts, lora_req=LoRARequest("olmo3_7b_math", 1, LORA_DIR))
+    install_vllm_hooks(llm, None, None, lora_ad=lora_ad)
+    m, rows = run_eval(llm, items, prompts, lora_req=None)
     with open(full_cache, "w") as f:
         json.dump({**m, "rows": rows}, f)
     print(f"  [OLMo-3-7B LoRA full N=500] acc={m['acc']:.4f} box={m['boxed_rate']:.3f} cut={m['cutoff_rate']:.3f} chars={m['mean_chars']:.0f} ({m['elapsed_s']}s)", flush=True)
@@ -322,34 +389,32 @@ def phase_causal():
         r *= resid_mean[l].norm() / (r.norm() + 1e-12)
         rand_resid[l] = r
 
+    lora_ad = load_adapter(LORA_DIR, "cpu")
     from vllm import LLM
-    from vllm.lora.request import LoRARequest
     llm = LLM(
         model=MODEL_ID, dtype="bfloat16", max_model_len=2048,
         gpu_memory_utilization=0.88, seed=9999,
-        enable_lora=True, max_lora_rank=16,
         enforce_eager=True, enable_prefix_caching=False, disable_log_stats=True,
     )
-    lora_req = LoRARequest("olmo3_7b_math", 1, LORA_DIR)
 
     plan = [
-        ("base", None, None, 1.0, 1.0, None),
-        ("rand_resid_steer", "resid", rand_resid, 1.0, 1.0, None),
-        ("resid_steer_all", "resid", resid_mean, 1.0, 1.0, None),
-        ("static_mod_bias", "mod_bias", mod_mean, 1.0, 1.0, None),
-        ("full_lora", None, None, 1.0, 1.0, lora_req),
-        ("full_minus_rand", "resid", rand_resid, 1.0, -1.0, lora_req),
-        ("full_minus_resid_mean", "resid", resid_mean, 1.0, -1.0, lora_req),
-        ("cond_only", "mod_bias", mod_mean, 1.0, -1.0, lora_req),
+        ("base", None, None, 1.0, 1.0, False),
+        ("rand_resid_steer", "resid", rand_resid, 1.0, 1.0, False),
+        ("resid_steer_all", "resid", resid_mean, 1.0, 1.0, False),
+        ("static_mod_bias", "mod_bias", mod_mean, 1.0, 1.0, False),
+        ("full_lora", None, None, 1.0, 1.0, True),
+        ("full_minus_rand", "resid", rand_resid, 1.0, -1.0, True),
+        ("full_minus_resid_mean", "resid", resid_mean, 1.0, -1.0, True),
+        ("cond_only", "mod_bias", mod_mean, 1.0, -1.0, True),
     ]
     for st in (50, 100):
         bp = f"{BIAS_DIR}/checkpoint-{st}/bias_vectors.pt"
         if os.path.exists(bp):
             bv = torch.load(bp, map_location="cpu", weights_only=False)["resid_mean"]
-            plan.append((f"bias_rl_step{st}", "resid", bv, 1.0, 1.0, None))
+            plan.append((f"bias_rl_step{st}", "resid", bv, 1.0, 1.0, False))
 
     res_all, rows_all = {}, {}
-    for name, kind, vecs, sc, sign, lreq in plan:
+    for name, kind, vecs, sc, sign, use_lora in plan:
         cp = f"{OUT}/eval/{name}.json"
         if os.path.exists(cp):
             d = json.load(open(cp))
@@ -357,8 +422,8 @@ def phase_causal():
             rows = d["rows"]
             print(f"  [CACHED] {name:24s} acc={m['acc']:.4f} box={m['boxed_rate']:.3f} cut={m['cutoff_rate']:.3f} chars={m['mean_chars']:.0f}", flush=True)
         else:
-            install_vllm_hooks(llm, kind, vecs, scale=sc, sign=sign)
-            m, rows = run_eval(llm, items, prompts, lora_req=lreq)
+            install_vllm_hooks(llm, kind, vecs, scale=sc, sign=sign, lora_ad=(lora_ad if use_lora else None))
+            m, rows = run_eval(llm, items, prompts, lora_req=None)
             with open(cp, "w") as f:
                 json.dump({**m, "rows": rows}, f)
             print(f"  {name:24s} acc={m['acc']:.4f} box={m['boxed_rate']:.3f} cut={m['cutoff_rate']:.3f} chars={m['mean_chars']:.0f} ({m['elapsed_s']}s)", flush=True)

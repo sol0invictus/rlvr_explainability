@@ -2,7 +2,9 @@
 %  What Weight-Update RLVR Actually Learns:
 %  Static vs. Input-Conditional Activation Shifts
 %
-%  TMLR / arXiv draft (v4 — post-review reframe + Qwen2.5-7B + Wave 2 controls).
+%  TMLR submission draft (v5 — Static Regeneration + Sequential Extraction +
+%  Stock OLMo-3-7B + WikiText-2 Unrelated SFT Null + 2-Shot Baselines +
+%  raw-JSON verified tables).
 %    \usepackage{tmlr}             -> submission (anonymous, "Under review" banner) [CURRENT]
 %    \usepackage[preprint]{tmlr}   -> arXiv preprint (named authors, no banner)
 %    \usepackage[accepted]{tmlr}   -> camera-ready (named authors + OpenReview line)
@@ -52,7 +54,7 @@
 \maketitle
 
 \begin{abstract}
-Reinforcement learning with verifiable rewards (RLVR) improves chain-of-thought reasoning across many benchmarks, and recent work shows that freezing all model weights and training only one bias vector per layer with RL can match full fine-tuning on math tasks \citep{sinii2025bias}. That existence result leaves an open mechanistic question: when standard weight-update RLVR---whether LoRA or full-parameter GRPO---is free to update millions or billions of weights, does it learn a static activation shift, an input-conditional circuit, or both? We study this by splitting the token-level activation change of a weight-updated model into a token-constant mean vector and a zero-mean input-conditional residual, and testing each component causally with zero additional training. Across six reasoning tasks (including full Competition MATH-500, $N{=}500$, with three-seed replication on core tasks), LoRA ranks $r\in\{4,8,32\}$, 4B full-parameter GRPO, and four base checkpoints spanning three model families---including a stock 7.6B pretrained model (\texttt{Qwen2.5-7B}, zero custom SFT)---four findings emerge. First, on dense reasoning tasks, the static and input-conditional components are largely \emph{mutually redundant}: extracting the zero-training module-level mean at $1\times$ scale and injecting it into the frozen base model recovers $61\%$--$79\%$ of the full RLVR gain on average ($41.2\%\to 57.8\%$ on stock \texttt{Qwen2.5-7B} MATH-500, $p{=}3.4\times 10^{-15}$; $53.0\%\to 62.1\pm 3.4\%$ across three seeds on SFT \texttt{Qwen3-4B} MATH-500; $63.0\%\to 83.0\%$ at $1\times$ on 4B Full-FT arithmetic), while removing module-level means from the RL model (\texttt{cond\_only}) leaves accuracy nearly intact ($63.0\%$ vs.\ $62.2\%$ on \texttt{Qwen2.5-7B}; $65.4\%$ vs.\ $67.4\%$ on \texttt{Qwen3-4B}; $89.0\%$ vs.\ $94.0\%$ on 4B Full-FT). Second, layer-level residual steering suffers from upstream double-counting ($1.5\times$--$2.3\times$ overshoot in upper layers), explaining why module-level static injection outperforms layer-level injection and why layer-level subtraction drops accuracy more than module-level subtraction (yet still far more than norm-matched random subtraction, $p{=}4.1\times 10^{-10}$ on 4B Full-FT). Third, this static shift is not specific to GRPO---matched 100-step SFT LoRA updates on both \texttt{leg\_counting} and Competition \texttt{MATH-500} reproduce nearly identical static energy, upper-layer direction ($\cos{=}0.76$ on leg counting; $0.74$ in $q_2$ on MATH-500), static recovery ($66.0\%$ and $64.8\%$), and mutual redundancy (\texttt{cond\_only} $65.6\%$ on MATH-500)---while surgical position ablations reconcile prior opening-token results \citep{sinii2025smallvectors} with mid-chain steering: on a raw pretrained base (\texttt{Qwen2.5-7B}), prefill-only static steering recovers $69\%$ of the static gain ($5\%$ after token 32), whereas on SFT-formatted checkpoints (\texttt{Qwen3-4B}), prefill recovers $0\%$--$27\%$ and enabling the shift only after token 32 recovers $80\%$--$96\%$. Moreover, \texttt{Qwen2.5-7B} MATH static biases transfer zero-shot out-of-distribution to \texttt{GSM8K} ($N{=}500$: $19.0\%\to 77.6\%$ vs.\ $87.4\%$ LoRA and $88.8\%$ \texttt{cond\_only}). Fourth, two stock-model case studies show where static sufficiency breaks or decouples from bias-only RL: on \texttt{SmolLM3-3B}, both post-hoc static shifts and bias-only RL stall at $43\%$ even though two-shot prompting reaches $71.5\%$ and LoRA reaches $100\%$; and on stock \texttt{Qwen3-4B-Instruct} leg counting (where $35/47$ errors stem from one animal fact), bias-only RL still reaches $98.5\%$ while unconstrained LoRA fixes the error conditionally ($\Rres{=}1.4\%$, post-hoc static $81.0\%$). Existence of a bias-only solution therefore does not imply that weight-update RLVR learned a static shift.
+Reinforcement learning with verifiable rewards (RLVR) improves chain-of-thought reasoning across many benchmarks, and recent work shows that freezing all weights and training only one additive bias vector per layer with RL can match full fine-tuning on math tasks \citep{sinii2025bias}. That existence result leaves an open mechanistic question: when standard weight-update RLVR---whether LoRA or full-parameter GRPO---is free to modify millions or billions of weights, does it learn a static activation shift, an input-conditional circuit, or a coupled combination of both? We answer this by decomposing the token-level activation change of a weight-updated model into a token-constant mean vector and a zero-mean input-conditional residual, testing each component causally with zero additional training across six reasoning tasks (including full Competition MATH-500, $N{=}500$), LoRA ranks $r\in\{4,8,32\}$, 4B full-parameter GRPO, and five base checkpoints spanning three independent model families (\texttt{Qwen}, \texttt{SmolLM3}, and \texttt{OLMo-3}), including two stock 7B pretrained models with zero custom SFT (\texttt{Qwen2.5-7B} and \texttt{OLMo-3-7B}). Five findings emerge. First, on Qwen dense reasoning tasks, zero-training static shifts extracted at $1\times$ scale recover a large share of the RLVR gain and substantially outperform two-shot prompting: injecting module-level means (\texttt{ModBias}) lifts stock \texttt{Qwen2.5-7B} MATH-500 from $41.2\%$ to $57.8\%$ ($79\%$ of LoRA's $+21.0$-pt gain, $p{=}3.4\times 10^{-15}$), raising accuracy-given-boxed from $60.6\%$ to $70.3\%$ (whereas two-shot prompting raises boxed rate to $92.4\%$ yet reaches only $50.2\%$ overall and $54.3\%$ accuracy-given-boxed). Second, static and conditional shifts in deep transformers are \emph{nonlinearly coupled rather than linearly separable}: subtracting base-measured module means from the fine-tuned model (\texttt{cond\_only}) cancels early-layer shifts ($0.27\times$--$0.57\times$) but \emph{regenerates} $57\%$--$88\%$ of the exact same upper-layer static residual shift downstream ($q_3$ cosine $0.90$--$0.996$ across all six tested setups), whereas naive layer-level subtraction (\texttt{Full$-L$v}) over-subtracts and inverts the upper-layer shift direction ($q_3$ cosine $-0.76$ to $-0.89$). Conversely, naive layer-level injection (\texttt{Base+$L$v}) double-counts upstream shifts by $1.32\times$--$2.47\times$; fitting static layer vectors \emph{sequentially} inside the already-steered base (\texttt{Base+seq\_resid}) matches Full-RL layer means to $0.98\times$--$1.00\times$ ($\cos\ge 0.995$) and lifts \texttt{Qwen3-4B} MATH-500 to $66.2\%$ ($92\%$ of LoRA) and \texttt{leg\_counting} by $+10.0$ pts over \texttt{Base+36v}. Third, a three-way SFT control dissociates static \emph{energy} from causal \emph{direction}: matched-norm LoRA SFT on unrelated \texttt{WikiText-2} prose produces equally high static energy ($\Rmod{=}0.91$--$0.93$, unweighted $\Rresu{=}0.19$--$0.20$) due to base activation anisotropy, but points orthogonally/negatively to GRPO ($\cos{=}-0.09/+0.02$) and gives zero causal lift, whereas task-aligned SFT matches GRPO's direction ($q_2,q_3$ cosine $0.65$--$0.76$) and static recovery. Fourth, surgical token-position ablations reconcile opening-token steering \citep{sinii2025smallvectors} with mid-chain steering: raw pretrained \texttt{Qwen2.5-7B} is prefill-dominated ($69\%$ prefill vs.\ $5\%$ after token 32), whereas SFT-formatted \texttt{Qwen3-4B} is mid-chain dominated ($0\%$--$27\%$ prefill vs.\ $80\%$--$96\%$ after token 32). Fifth, two independent non-Qwen families establish clear boundaries where static shifts fail: on stock \texttt{OLMo-3-7B} MATH-500 (zero SFT) and stock \texttt{SmolLM3-3B} \texttt{leg\_counting}, both post-hoc static shifts and from-scratch bias-only RL recover only $16\%$--$21\%$ of LoRA's gain even when bias-only RL matches LoRA's formatting rate, while on stock \texttt{Qwen3-4B-Instruct} \texttt{leg\_counting} bias-only RL reaches $98.5\%$ even though unconstrained LoRA fixes the task conditionally.
 \end{abstract}
 
 % =====================================================================
@@ -60,20 +62,21 @@ Reinforcement learning with verifiable rewards (RLVR) improves chain-of-thought 
 \label{sec:intro}
 % =====================================================================
 
-Reinforcement learning with verifiable rewards (RLVR), typically implemented with GRPO or DAPO \citep{shao2024deepseekmath,guo2025deepseekr1,yu2025dapo}, reliably raises chain-of-thought accuracy on math and logic benchmarks. A persistent question in this literature is whether RLVR teaches genuinely new, input-dependent reasoning circuits or primarily reweights capabilities already latent in the base checkpoint \citep{yue2025does,venhoff2025base,du2026fixedsae}.
+Reinforcement learning with verifiable rewards (RLVR), commonly implemented with GRPO or DAPO \citep{shao2024deepseekmath,guo2025deepseekr1,yu2025dapo}, reliably raises chain-of-thought accuracy on math and logic benchmarks. A persistent mechanistic question is whether RLVR learns genuinely new, input-dependent reasoning circuits or primarily reweights capabilities already latent in the base checkpoint \citep{yue2025does,venhoff2025base,du2026fixedsae}.
 
-A striking piece of evidence comes from \citet{sinii2025bias}, who showed that freezing every weight of a pretrained model and training only a single additive bias vector per layer with RL ($\sim 0.002\%$ of model parameters) can match full fine-tuning on math benchmarks; a follow-up analyzed last-layer trained vectors as an opening-token substitution bias \citep{sinii2025smallvectors}. That work establishes an \emph{existence} result under a severe architectural constraint: when RL is only allowed to move layer biases, a static solution exists. It does not tell us what \emph{unconstrained} weight-update RLVR---standard LoRA or full-parameter GRPO, free to modify millions or billions of weights---actually learns in practice.
+A notable data point comes from \citet{sinii2025bias}, who showed that freezing every weight of a pretrained model and training only a single additive bias vector per layer with RL ($\sim 0.002\%$ of model parameters) can match full fine-tuning on math benchmarks; a follow-up analyzed last-layer trained vectors as an opening-token substitution bias \citep{sinii2025smallvectors}. That work establishes an \emph{existence} result under a tight architectural constraint: when RL is only allowed to move layer biases, a static solution exists. It does not tell us what \emph{unconstrained} weight-update RLVR---standard LoRA or full-parameter GRPO, free to modify millions or billions of weights---actually learns in practice.
 
-Answering that question requires separating two distinct things: (i) how much of a weight-updated model's activation change is token-constant versus input-conditional, and (ii) whether each component is causally sufficient or necessary when inserted into or removed from a live model.
+Answering that question requires measuring three things: (i) how much of a weight-updated model's activation shift is token-constant versus input-conditional, (ii) what happens to actual layer activations when we inject or subtract those shifts, and (iii) across which architectures and tasks static shifts suffice or fail compared to weight updates, from-scratch bias-only RL, SFT controls, and few-shot prompting.
 
-In this paper we apply an exact orthogonal energy decomposition to the token-level activation shifts produced by standard weight-update RLVR across LoRA ranks $r\in\{4,8,32\}$, 4B full-parameter GRPO, six reasoning benchmarks (including full Competition MATH-500, $N{=}500$), and four base models spanning three model families: an SFT \texttt{Qwen3-4B} checkpoint, stock \texttt{Qwen3-4B-Instruct-2507}, stock \texttt{SmolLM3-3B}, and a stock 7.6B pretrained base (\texttt{Qwen2.5-7B}, zero custom SFT). For every trained model, we extract its token-averaged static shift with zero extra optimization and test it bidirectionally: injecting it into the frozen base model (\emph{sufficiency}), subtracting it from the RL model alongside norm-matched random subtraction controls (\emph{necessity}), and benchmarking against from-scratch bias-only GRPO \citep{sinii2025bias} and a matched supervised fine-tuning (SFT) LoRA update.
+We perform this dissection across LoRA ranks $r\in\{4,8,32\}$, 4B full-parameter GRPO, six reasoning benchmarks (including full Competition MATH-500, $N{=}500$), and five base checkpoints spanning three independent model families: stock pretrained \texttt{Qwen2.5-7B} (7.6B, zero custom SFT), stock pretrained \texttt{OLMo-3-7B} (7.3B, zero custom SFT; \citealt{olmo2025olmo3}), SFT-formatted \texttt{Qwen3-4B}, stock \texttt{Qwen3-4B-Instruct-2507}, and stock \texttt{SmolLM3-3B}. All primary numbers, format rates, accuracy-given-formatted breakdowns, and exact paired McNemar statistics are computed directly from raw per-item outputs.
 
-Our experiments lead to four concrete conclusions:
+Our experiments establish five concrete findings:
 \begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
-  \item \textbf{Mutual redundancy on dense reasoning tasks, including stock 7.6B \texttt{Qwen2.5-7B} (\S\ref{sec:causal}).} Across dense reasoning benchmarks, weight-update RLVR does not rely exclusively on either channel; instead, its static and input-conditional components are each largely sufficient on their own. At a fixed $1\times$ scale with zero retraining, injecting the module-level static mean (\texttt{ModBias}) into stock \texttt{Qwen2.5-7B} lifts full MATH-500 ($N{=}500$) from $41.2\%$ to $57.8\%$ ($+16.6$ pts, $p{=}3.4\times 10^{-15}$, $79\%$ of LoRA's $+21.0$ pt gain), showing the effect is not an artifact of undoing custom SFT damage. On SFT \texttt{Qwen3-4B}, three-seed \texttt{ModBias} recovers $67\%$ of LoRA's gain on full MATH-500 ($53.0\%\to 62.1\pm 3.4\%$, range $48\%$--$90\%$) and $61\%$ on \texttt{leg\_counting} ($39.5\%\to 63.5\pm 10.5\%$, range $39\%$--$82\%$); on 4B Full-FT arithmetic, $1\times$ layer-level steering recovers $65\%$ ($63.0\%\to 83.0\%$, $p{=}1.5\times 10^{-9}$). Yet removing module-level means from the trained model (\texttt{cond\_only}) leaves accuracy nearly intact across every task ($63.0\%$ vs.\ $62.2\%$ on \texttt{Qwen2.5-7B}, $65.4\%$ vs.\ $67.4\%$ on \texttt{Qwen3-4B} MATH-500, $89.0\%$ vs.\ $94.0\%$ on 4B Full-FT, $84\%$ vs.\ $84\%$ on \texttt{countdown}). Static shifts are sufficient for much of the gain, not uniquely necessary.
-  \item \textbf{Upstream double-counting explains the gap between module- and layer-level interventions (\S\ref{sec:doublecount}).} Measuring block-incremental shifts in the fine-tuned model folds each block's response to upstream shifts into its extracted vector. Injecting those vectors back into the base model (\texttt{Base+Lv}) therefore causes base blocks to react a second time, overshooting the fine-tuned model's actual layer means by $1.52\times$--$2.25\times$ in upper layers (up to $3.49\times$). Module-level static biases (\texttt{ModBias}) have zero overshoot ($0.51\times$--$0.67\times$, lower L2 error, higher cosine $0.93$), explaining why \texttt{ModBias} beats \texttt{Base+Lv} on \texttt{Qwen2.5-7B} ($57.8\%$ vs.\ $44.4\%$), \texttt{Qwen3-4B} MATH-500, and \texttt{leg\_counting}. Likewise, subtracting layer-level vectors (\texttt{Full$-$36v}) drops accuracy by $21.0$ pts on 4B Full-FT arithmetic and $14.5$ pts on \texttt{leg\_counting} (seed 43), far beyond norm-matched random subtraction ($-2.0$ pts and $-1.0$ pt; paired $p{=}4.1\times 10^{-10}$ and $p{=}3.5\times 10^{-6}$), while cleaner module-level subtraction (\texttt{cond\_only}) costs only $5.0$ and $1.0$ pts.
-  \item \textbf{Not unique to GRPO, and reconciling prefill vs.\ mid-CoT localization (\S\ref{sec:energy}, \S\ref{sec:temporal}).} Matched 100-step SFT LoRA updates on both \texttt{leg\_counting} and Competition \texttt{MATH-500} reproduce the same static geometry ($\Rmod{=}0.843$--$0.915$, $\Rresu{=}0.123$--$0.143$), upper-layer alignment with GRPO ($q_2, q_3$ cosine $0.65$--$0.76$), static recovery ($66.0\%$ and $64.8\%$), and mutual redundancy (\texttt{cond\_only} $65.6\%$ on MATH-500); step-0 positive-only SFT gradients are likewise $1.7\times$--$2.0\times$ more static-coherent than GRPO gradients. Static shifts thus arise generally from gradient updates over anisotropic activations rather than something specific to GRPO. Temporally, position ablations reconcile \citet{sinii2025smallvectors} with our SFT results: on the raw pretrained \texttt{Qwen2.5-7B} base, \texttt{prefill\_only} steering recovers $69\%$ of the static gain ($41.5\%\to 55.0\%$) and \texttt{after\_32\_gen} recovers only $5\%$, whereas on SFT-formatted \texttt{Qwen3-4B} checkpoints whose opening format is already fixed, \texttt{prefill+first\_4} yields $0\%$--$19\%$ ($27\%$ \texttt{prefill\_only} on MATH) while \texttt{after\_32\_gen} recovers $80\%$--$96\%$.
-  \item \textbf{Three empirical case studies separate static shifts from bias-only RL (\S\ref{sec:regimes}).} Comparing post-hoc extracted means ($1\times$ scale) against from-scratch bias-only GRPO across six setups reveals three distinct behaviors. On dense reasoning tasks, post-hoc means and bias-only RL reach broadly similar accuracy ranges while disagreeing on $13\%$--$25\%$ of items and showing only moderate post-propagation cosine ($0.13$--$0.44$ all-layer mean). On stock \texttt{SmolLM3-3B} \texttt{leg\_counting}, both static approaches stall near $43\%$ ($43.0\%$ vs.\ $43.5\%$), whereas explicit two-shot running-sum prompting reaches $71.5\%$ and LoRA reaches $100\%$, showing that a token-constant shift cannot trigger an input-conditioned sequential template that prompts or weight updates can elicit. Finally, on stock \texttt{Qwen3-4B-Instruct} \texttt{leg\_counting} (where $35/47$ base errors are a single factual mistake, ``woodlouse = 6''), bias-only RL still reaches $98.5\%$ while unconstrained LoRA fixes the error conditionally ($\Rres{=}1.4\%$, post-hoc static $81.0\%$, \texttt{cond\_only} $95.0\%$).
+  \item \textbf{Substantial static sufficiency on Qwen dense tasks---beyond formatting and two-shot prompting (\S\ref{sec:causal}).} On stock pretrained \texttt{Qwen2.5-7B} (zero custom SFT) on full MATH-500 ($N{=}500$), injecting zero-training module-level means (\texttt{ModBias}, $1\times$ scale) lifts accuracy from $41.2\%$ to $57.8\%$ ($+16.6$ pts, $p{=}3.4\times 10^{-15}$, $79\%$ of LoRA's $+21.0$-pt gain). Roughly half of the headline lift reflects higher \texttt{\textbackslash boxed\{\}} completion ($68.0\%\to 82.2\%$), and half is genuine reasoning improvement: accuracy-given-boxed rises from $60.6\%$ to $70.3\%$ ($+9.7$ pts, matching Full LoRA's $69.7\%$), and accuracy on the 340 problems already boxed by the base model rises from $60.6\%$ to $67.1\%$. By contrast, a two-shot prompt pushes boxed rate higher ($92.4\%$) yet reaches only $50.2\%$ overall ($54.3\%$ accuracy-given-boxed). The same MATH-extracted biases transfer zero-shot to \texttt{GSM8K} ($N{=}500$: $19.0\%\to 77.6\%$, accuracy-given-boxed $46.8\%\to 89.6\%$). On SFT \texttt{Qwen3-4B}, three-seed \texttt{ModBias} recovers $67\%$ of LoRA's gain on MATH-500 ($62.1\pm 3.4\%$, range $48\%$--$90\%$) and $61\%$ on \texttt{leg\_counting} ($63.5\pm 10.5\%$, range $39\%$--$82\%$). Full-parameter GRPO on \texttt{basic\_arithmetic} behaves differently from LoRA: because Full-FT also updates norms and embeddings outside the seven linear modules, \texttt{ModBias} captures only $21\%$ ($69.5\%$), whereas layer-level \texttt{Base+36v} recovers $65\%$ ($83.0\%$, $p{=}1.5\times 10^{-9}$) and \texttt{Full$-$36v} drops $-21.0$ pts ($p{=}4.1\times 10^{-10}$ vs.\ \texttt{Full$-$rand}).
+  \item \textbf{Static regeneration in \texttt{cond\_only}, sign inversion in \texttt{Full$-L$v}, and exact sequential extraction (\S\ref{sec:coupling}).} Why does subtracting module means from a LoRA model (\texttt{cond\_only}) leave accuracy virtually unchanged ($63.0\%$ vs.\ $62.2\%$ on \texttt{Qwen2.5-7B}, $p{=}0.69$; $65.4\%$ vs.\ $67.4\%$ on \texttt{Qwen3-4B} MATH-500, $p{=}0.23$)? Measuring \texttt{cond\_only}'s actual per-layer residual means reveals the reason: subtracting base-input module means cancels early-layer shifts ($q_0$ norm ratio $0.27\times$--$0.57\times$), \emph{but the remaining conditional weights acting on shifted activations regenerate $57\%$--$88\%$ of the exact same upper-layer static residual shift} ($q_3$ cosine $0.90$--$0.996$ across all six tested setups). Conversely, naive layer subtraction (\texttt{Full$-L$v}) over-subtracts and \emph{inverts} the upper-layer static shift ($q_3$ cosine $-0.76$ to $-0.89$), while naive layer injection (\texttt{Base+$L$v}) double-counts upstream shifts by $1.32\times$--$2.47\times$. Fitting layer vectors \emph{sequentially} inside the already-steered base (\texttt{Base+seq\_resid}) eliminates both overshoot and undershoot ($0.98\times$--$1.00\times$ mean match, $\cos\ge 0.995$), lifting \texttt{Qwen3-4B} MATH-500 to $66.2\%$ ($92\%$ of LoRA), \texttt{leg\_counting} from $52.0\%$ to $62.0\%$, and \texttt{Qwen2.5-7B} from $44.4\%$ to $53.2\%$.
+  \item \textbf{Three-way SFT control dissociates static energy from causal direction (\S\ref{sec:energy}).} Matched-norm 100-step LoRA SFT on completely unrelated \texttt{WikiText-2} prose produces \emph{higher} static energy than GRPO ($\Rmod{=}0.91$--$0.93$, unweighted $\Rresu{=}0.19$--$0.20$), proving that static energy itself is a generic geometric consequence of gradient updates over anisotropic activations. Yet \texttt{WikiText-2} SFT points orthogonally/negatively to GRPO ($\cos{=}-0.09/+0.02$, $q_3$ $-0.33/-0.15$) and gives zero causal lift ($42.0\%$ on \texttt{leg\_counting}, $52.0\%$ on MATH-500). By contrast, task-aligned SFT on correct rollouts reproduces GRPO's upper-layer direction ($q_2,q_3$ cosine $0.65$--$0.76$) and static recovery ($66.0\%$ on \texttt{leg\_counting}; $64.8\%$ on MATH-500).
+  \item \textbf{Prefill vs.\ mid-CoT localization reconciles raw pretrained and SFT bases (\S\ref{sec:temporal}).} On raw pretrained \texttt{Qwen2.5-7B}, \texttt{prefill\_only} steering recovers $69\%$ of the static gain and \texttt{after\_32\_gen} recovers only $5\%$, aligning with \citet{sinii2025smallvectors}. On SFT-formatted \texttt{Qwen3-4B}, the pattern inverts ($0\%$--$27\%$ prefill vs.\ $80\%$--$96\%$ after token 32).
+  \item \textbf{Clear cross-family boundaries where static shifts fail (\S\ref{sec:regimes}).} On two independent non-Qwen families---stock pretrained \texttt{OLMo-3-7B} on MATH-500 ($N{=}500$, zero SFT) and stock \texttt{SmolLM3-3B} on \texttt{leg\_counting}---base activation anisotropy is roughly half of Qwen's ($\Rmodr{=}0.23$--$0.25$ vs.\ $0.39$--$0.49$), and \emph{both} post-hoc static shifts (including exact $1.00\times$ \texttt{seq\_resid}) and from-scratch bias-only GRPO recover only $16\%$--$21\%$ of LoRA's gain. On \texttt{OLMo-3-7B}, bias-only RL matches LoRA's boxed rate ($91.4\%$) yet leaves accuracy-given-boxed flat ($48.8\%\to 49.9\%$), whereas LoRA expands chains of thought ($637\to 1{,}030$ chars) and lifts accuracy-given-boxed to $63.7\%$ ($+14.9$ pts). Finally, on stock \texttt{Qwen3-4B-Instruct} \texttt{leg\_counting} ($35/47$ errors from one animal fact), bias-only RL reaches $98.5\%$ while unconstrained LoRA fixes the error conditionally (\texttt{ModBias} $81.0\%$).
 \end{enumerate}
 
 % =====================================================================
@@ -81,35 +84,32 @@ Our experiments lead to four concrete conclusions:
 \label{sec:related}
 % =====================================================================
 
-\paragraph{Bias-only RL and activation steering.}
-Inference-time activation addition steers style and safety via contrast vectors without updating weights \citep{turner2023activation}. In reasoning RL, \citet{sinii2025bias} demonstrated that freezing a pretrained model and training only one additive bias per layer with GRPO matches full weight updates on math tasks, echoing earlier bias-only adaptation work in supervised NLP \citep{zaken2022bitfit,liu2022fewshot}. Follow-up work analyzed trained last-layer steering vectors as an opening-token bias \citep{sinii2025smallvectors}, mapped first-order weight updates to post-block activation shifts \citep{adila2026weight}, extended bias-only steering to label-free test-time RL on \texttt{Qwen2.5-7B} MATH-500 \citep{vakada2026labelfree}, and studied trainable RLVR steering manifolds \citep{cai2026learning}. In diffusion transformers, \citet{meral2026diffusion} showed that constant block-output vectors recover over $90\%$ of Flow-GRPO reward gains. Our contribution is complementary: rather than proposing a new constrained steering algorithm, we dissect what standard \emph{unconstrained} weight-update RLVR (LoRA and 4B full fine-tuning) and matched SFT actually learn, showing mutual redundancy between static and conditional channels, double-counting in layer-level steering, and a direct counterexample where bias-only RL succeeds ($98.5\%$) even though unconstrained LoRA is non-static ($\Rres{=}1.4\%$).
+\paragraph{Bias-only RL, activation steering, and task vectors.}
+Inference-time activation addition steers style and safety via contrast vectors without modifying weights \citep{turner2023activation}. Closely related mechanistic work on in-context learning showed that transformers compress demonstrations into transportable \emph{task vectors} \citep{hendel2023task}, \emph{function vectors} \citep{todd2024function}, and \emph{in-context vectors} \citep{liu2024incontext} that elicit task behavior when injected into a frozen forward pass. Our two-shot prompt controls directly test whether RLVR's static shifts merely replicate an in-context task vector---and show that on every dense benchmark, RLVR static shifts outperform two-shot demonstrations by $+4$ to $+28$ points.
+
+In reasoning RL, \citet{sinii2025bias} demonstrated that freezing a pretrained model and training only one additive bias per layer with GRPO matches full weight updates on math tasks, echoing earlier bias-only adaptation in supervised NLP \citep{zaken2022bitfit,liu2022fewshot}. Follow-up work analyzed trained last-layer steering vectors as an opening-token bias \citep{sinii2025smallvectors}, mapped first-order weight updates to post-block activation shifts \citep{adila2026weight}, extended bias-only steering to label-free test-time RL on \texttt{Qwen2.5-7B} MATH-500 \citep{vakada2026labelfree}, and studied trainable RLVR steering manifolds \citep{cai2026learning}. In diffusion transformers, \citet{meral2026diffusion} showed that constant block-output vectors recover $90.0\%$--$96.3\%$ of Flow-GRPO reward gains. Our contribution is complementary: rather than proposing a new constrained steering method, we dissect what standard \emph{unconstrained} weight-update RLVR and matched SFT actually learn, uncover static regeneration under module-level ablation, introduce sequential layer-wise matching to remove double-counting, and map out where static sufficiency breaks across non-Qwen model families.
 
 \paragraph{Mechanistic studies of RLVR.}
-Recent evaluations argue that RLVR mainly sharpens sampling over reasoning paths already supported by the base model \citep{yue2025does,venhoff2025base}. Fixed-SAE tracking \citep{du2026fixedsae} finds that RL amplifies existing reasoning and formatting features, while Fisher-geometry analyses link early RLVR displacements to response length and accuracy \citep{lin2026steepest}. Our decomposition gives a simple layer- and module-level operationalization of this picture---and shows that static energy $\Rres$ does not track causal importance on its own, making direct causal surgery and trained-update controls essential.
+Recent evaluations argue that RLVR mainly sharpens sampling over reasoning paths already supported by the base model \citep{yue2025does,venhoff2025base}. Fixed-SAE tracking \citep{du2026fixedsae} finds that RL amplifies existing reasoning and formatting features, while Fisher-geometry analyses link early RLVR displacements to response length and accuracy \citep{lin2026steepest}. Our decomposition operationalizes this picture at the module and residual-stream levels---and shows that static energy $\Rres$ alone is neither unique to RLVR nor predictive of causal potency, making direct causal surgery, layer-shift verification, and trained-update nulls essential.
 
 % =====================================================================
-\section{Decomposition and Geometric Motivation}
+\section{Decomposition, Coupling, and Sequential Extraction}
 \label{sec:method}
 % =====================================================================
 
 \subsection{Orthogonal Static vs.\ Conditional Decomposition}
 \label{sec:decomp}
 
-Let $f_{\theta_0}$ be a frozen $L$-layer transformer and $f_{\theta}$ a fine-tuned model (LoRA, full fine-tuning, or SFT) evaluated on a shared set of teacher-forced responses $\{y^{(i)}\}_{i=1}^{M}$ generated by $f_\theta$ (response tokens only, excluding prompts; total $T$ response tokens). We measure the activation change produced by $f_\theta$ relative to $f_{\theta_0}$ at two granularities.
+Let $f_{\theta_0}$ be a frozen $L$-layer transformer and $f_{\theta}$ a fine-tuned model (LoRA, full fine-tuning, or SFT) evaluated on a shared set of teacher-forced responses $\{y^{(i)}\}_{i=1}^{M}$ generated by $f_\theta$ (response tokens only, excluding prompts; total $T$ response tokens). We measure the activation change of $f_\theta$ relative to $f_{\theta_0}$ at two granularities.
 
-\paragraph{Module-level linear shift ($\Delta_{m}$).}
-For each adapted linear projection $m \in \{\texttt{q}, \texttt{k}, \texttt{v}, \texttt{o}, \texttt{gate}, \texttt{up}, \texttt{down}\}$ in layer $\ell$, let $x_{\ell,m}(t) \in \R^{d_{\mathrm{in}}}$ be the activation entering module $(\ell,m)$ during a single forward pass of the \emph{base} model $f_{\theta_0}$, and let $\Delta W_{\ell,m} = W_{\ell,m} - W^{(0)}_{\ell,m}$ be the weight update ($\frac{\alpha}{r} B A$ for LoRA). Its first-order output shift is $\Delta_{\ell,m}(t) = \Delta W_{\ell,m} x_{\ell,m}(t)$.
+\paragraph{Module-level linear shift ($\Delta_{\ell,m}$).}
+For each adapted linear projection $m \in \{\texttt{q}, \texttt{k}, \texttt{v}, \texttt{o}, \texttt{gate}, \texttt{up}, \texttt{down}\}$ in layer $\ell$, let $x_{\ell,m}(t) \in \R^{d_{\mathrm{in}}}$ be the activation entering module $(\ell,m)$ during a forward pass of the \emph{base} model $f_{\theta_0}$, and let $\Delta W_{\ell,m} = W_{\ell,m} - W^{(0)}_{\ell,m}$ be the weight update ($\frac{\alpha}{r} B A$ for LoRA). Its first-order output shift is $\Delta_{\ell,m}(t) = \Delta W_{\ell,m} x_{\ell,m}(t)$.
 
-\paragraph{Block-incremental residual shift ($\delta_\ell$).}
-Running two forward passes on the same token sequence---one through $f_{\theta_0}$ and one through $f_\theta$---we record each transformer block's residual increment $g_\ell(t) = h_{\mathrm{out}}^{(\ell)}(t) - h_{\mathrm{in}}^{(\ell)}(t) \in \R^d$ and define
-\begin{equation}
-  \delta_\ell(t) = g_{\ell,\theta}(t) - g_{\ell,\theta_0}(t) \in \R^d.
-  \label{eq:block-delta}
-\end{equation}
-Importantly, because $f_\theta$ runs end-to-end, $\delta_\ell(t)$ bundles layer $\ell$'s own weight change with layer $\ell$'s nonlinear response to upstream shifts from layers $0,\dots,\ell-1$. We analyze the causal consequence of this coupling in \S\ref{sec:doublecount}.
+\paragraph{Block-incremental and cumulative residual shifts ($\delta_\ell$, $h_\ell$).}
+Running two end-to-end forward passes on the same token sequence---one through $f_{\theta_0}$ and one through $f_\theta$---we record each block's residual increment $g_\ell(t) = h_{\ell}(t) - h_{\ell-1}(t) \in \R^d$ and define $\delta_\ell(t) = g_{\ell,\theta}(t) - g_{\ell,\theta_0}(t)$, as well as the cumulative residual shift $\Delta h_\ell(t) = h_{\ell,\theta}(t) - h_{\ell,\theta_0}(t)$. Because $f_\theta$ runs end-to-end, $\delta_\ell(t)$ bundles layer $\ell$'s own weight update with layer $\ell$'s nonlinear response to upstream shifts from layers $0,\dots,\ell-1$.
 
 \paragraph{Pythagorean energy split ($\Rconst$).}
-For any sequence of token shifts $u(t)$ with token average $\bar{u} = \frac{1}{T}\sum_{t=1}^T u(t)$ and zero-mean conditional residual $\tilde{u}(t) = u(t) - \bar{u}$, the cross term $2\bar{u}^\top (\frac{1}{T}\sum_t \tilde{u}(t))$ vanishes identically:
+For any sequence of token shifts $u(t)$ with token average $\bar{u} = \frac{1}{T}\sum_{t=1}^T u(t)$ and zero-mean conditional residual $\tilde{u}(t) = u(t) - \bar{u}$, the cross term vanishes identically:
 \begin{equation}
   \frac{1}{T}\sum_{t=1}^T \|u(t)\|_2^2
   \;=\; \|\bar{u}\|_2^2 \;+\; \frac{1}{T}\sum_{t=1}^T \|\tilde{u}(t)\|_2^2,
@@ -117,40 +117,38 @@ For any sequence of token shifts $u(t)$ with token average $\bar{u} = \frac{1}{T
   \Rconst \;=\; \frac{\|\bar{u}\|_2^2}{\frac{1}{T}\sum_{t=1}^T \|u(t)\|_2^2} \in [0, 1].
   \label{eq:pythag}
 \end{equation}
-Summing numerator and denominator across all modules yields the pooled module static fraction $\Rmod$; summing across all $L$ layers yields the pooled residual static fraction $\Rres$. Because transformer residual RMS grows substantially with depth, pooled $\Rres$ weights late layers more heavily than early layers; we therefore also report per-quartile and unweighted per-layer averages $\Rresu = \frac{1}{L}\sum_{\ell=0}^{L-1} R^2_{\mathrm{res},\ell}$ alongside pooled $\Rres$.
+Summing numerator and denominator across all modules yields the pooled module static fraction $\Rmod$; summing across all $L$ layers yields the pooled residual static fraction $\Rres$. Because residual RMS grows substantially with depth, pooled $\Rres$ heavily weights final layers. Throughout this paper we therefore report a single uniform all-layer unweighted metric $\Rresu = \frac{1}{L}\sum_{\ell=0}^{L-1} R^2_{\mathrm{res},\ell}$ for every setup alongside pooled $\Rres$.
 
 \paragraph{Causal interventions (zero extra training).}
-Given the extracted means $\bar{\Delta}_{\ell,m}$ and $\bar{\delta}_\ell$, we run four bidirectional causal tests on held-out problems (always at fixed $1\times$ scale for primary reporting):
+Given the extracted means $\bar{\Delta}_{\ell,m}$ and $\bar{\delta}_\ell$, we test five zero-training interventions on held-out problems (always at fixed $1\times$ scale for primary reporting):
 \begin{itemize}[leftmargin=1.5em,itemsep=1pt]
-  \item \textbf{\texttt{ModBias} (module-level sufficiency):} add $\bar{\Delta}_{\ell,m}$ as a fixed bias after each linear projection of the frozen base model $f_{\theta_0}$ ($7L$ biases, zero weight changes).
-  \item \textbf{\texttt{Base+$L$v} (layer-level sufficiency):} add $\bar{\delta}_\ell$ after each transformer block of $f_{\theta_0}$ ($L$ vectors; $36$ for 3B/4B, $28$ for 7B).
-  \item \textbf{\texttt{cond\_only} (module-level necessity):} run the fine-tuned model $f_\theta$ while subtracting $\bar{\Delta}_{\ell,m}$ after each projection, leaving $\Delta W_{\ell,m} x(t) - \bar{\Delta}_{\ell,m}$ (zero-mean conditional output).
-  \item \textbf{\texttt{Full$-L$v} and \texttt{Full$-$rand} (layer-level necessity + random control):} run $f_\theta$ while subtracting $\bar{\delta}_\ell$, and compare against subtracting a layer-wise norm-matched isotropic random vector $r_\ell$ (\texttt{Full$-$rand}) to separate directional removal from generic perturbation damage.
+  \item \textbf{\texttt{ModBias}:} add $\bar{\Delta}_{\ell,m}$ as a fixed bias after each linear projection of $f_{\theta_0}$ ($7L$ biases, zero weight changes).
+  \item \textbf{\texttt{Base+$L$v} (naive layer steering):} add $\bar{\delta}_\ell$ after each transformer block of $f_{\theta_0}$ ($L$ vectors).
+  \item \textbf{\texttt{Base+seq\_resid} (sequential layer-wise mean matching):} fit $\mu_0^{\mathrm{seq}},\dots,\mu_{L-1}^{\mathrm{seq}}$ sequentially from $\ell{=}0$ to $L{-}1$: with $\mu_0^{\mathrm{seq}},\dots,\mu_{\ell-1}^{\mathrm{seq}}$ already installed on $f_{\theta_0}$, run the steered base through layer $\ell$ and set $\mu_\ell^{\mathrm{seq}} = \E[h_{\ell,\theta}] - \E[h_{\ell,\mathrm{steered}_{<\ell}}]$. This cancels upstream double-counting and reproduces Full-RL's exact per-layer mean residual shift ($0.98\times$--$1.00\times$ norm ratio, $\cos\ge 0.995$).
+  \item \textbf{\texttt{cond\_only}:} run $f_\theta$ while subtracting base-measured $\bar{\Delta}_{\ell,m}$ after each linear projection. As we prove and measure in \S\ref{sec:coupling}, this removes module means under \emph{base} inputs, not shifted \emph{fine-tuned} inputs.
+  \item \textbf{\texttt{Full$-L$v} and \texttt{Full$-$rand}:} run $f_\theta$ while subtracting $\bar{\delta}_\ell$ after each block, compared against subtracting a layer-wise norm-matched isotropic random vector $r_\ell$ (\texttt{Full$-$rand}).
 \end{itemize}
 
-\subsection{Why Gradient Updates Naturally Create Static Shifts (Motivating Sketch)}
+\subsection{Anisotropy, Nonlinear Coupling, and Static Regeneration (Motivating Sketch)}
 \label{sec:sketch}
 
-Why does an unconstrained weight matrix update $\Delta W$ produce a large constant activation shift at all? Three elementary linear-algebraic facts provide a useful diagnostic sketch (not a GRPO-specific theorem; as \S\ref{sec:sftnull} confirms, the same geometry holds for SFT):
+Three elementary linear-algebraic facts frame our empirical results (none are GRPO-specific; \S\ref{sec:energy} shows the same geometry arises even under unrelated \texttt{WikiText-2} SFT):
 
-\paragraph{1. Anisotropic input activations make linear weight updates mostly static.}
-Decompose module inputs as $x(t) = \mu_x + \tilde{x}(t)$ with $\E[\tilde{x}] = 0$. For \emph{any} weight update $\Delta W$,
+\paragraph{1. Anisotropic inputs make any coherent weight update mostly static inside modules.}
+Splitting module inputs as $x(t) = \mu_x + \tilde{x}(t)$ with $\E[\tilde{x}] = 0$ and covariance $\Sigma_x = \Cov(x)$, any weight update $\Delta W$ yields
 \begin{equation}
-  \Delta W x(t) = \underbrace{\Delta W \mu_x}_{\text{constant bias }\bar{\Delta}} + \underbrace{\Delta W \tilde{x}(t)}_{\text{input-conditional }\tilde{\Delta}(t)}.
+  \Delta W x(t) = \underbrace{\Delta W \mu_x}_{\text{constant bias }\bar{\Delta}} + \underbrace{\Delta W \tilde{x}(t)}_{\text{input-conditional }\tilde{\Delta}(t)},
+  \qquad
+  \Rmod(\Delta W) = \frac{\|\Delta W \mu_x\|_2^2}{\|\Delta W \mu_x\|_2^2 + \Tr(\Delta W \Sigma_x \Delta W^\top)}.
   \label{eq:aniso}
 \end{equation}
-Transformer hidden states are strongly anisotropic \citep{ethayarajh2019contextual}: $\|\mu_x\|^2$ is a large fraction of $\E[\|x\|^2]$. Consequently, even an isotropic random matrix $\Delta W_{\mathrm{rand}}$ yields $\Rmodr \approx 0.23$--$0.49$ inside linear modules, and any gradient-trained update whose rows align with $\mu_x$ pushes $\Rmod$ to $0.67$--$0.89$. For a single linear layer with per-token output gradient $g(t)$, the batch gradient splits as $\E[g x^\top] = \mu_g \mu_x^\top + \Cov(g, x)$: whenever correct and incorrect trajectories differ in mean gradient direction ($\mu_g \neq 0$, or under positive-only SFT where all weights are $+1$), the rank-1 outer product $\mu_g \mu_x^\top$ directly reinforces $\Delta W \mu_x$.
+Because LLM hidden states are anisotropic \citep{ethayarajh2019contextual}, $\|\mu_x\|^2$ is a large fraction of $\E[\|x\|^2]$. Even an isotropic random matrix $\Delta W_{\mathrm{rand}}$ yields $\Rmodr \approx 0.23$--$0.49$ (roughly twice as high on Qwen as on \texttt{SmolLM3-3B} or \texttt{OLMo-3-7B}), and any gradient update with non-zero mean output gradient $\mu_g$ reinforces $\Delta W \mu_x$ via $\E[g x^\top] = \mu_g \mu_x^\top + \Cov(g, x)$, pushing $\Rmod$ to $0.48$--$0.93$---even when trained on unrelated prose. Cross-module cancellation inside attention and gated MLPs lowers random shifts to $\Rresr \le 0.033$ and trained shifts to $\Rresu \approx 0.08$--$0.20$.
 
-\paragraph{2. Cross-module cancellation hides static shifts on the residual highway.}
-Inside a transformer block, projections (\texttt{q/k/v/o} and gated MLP \texttt{gate/up/down}) pass through softmax attention, RMSNorm, and SiLU gating before summing onto the residual stream. Random module shifts cancel down to $\Rresr \in [0.0001, 0.0327]$, while trained updates partially cancel from $\Rmod \approx 0.70$--$0.84$ down to $\Rres \approx 0.12$--$0.42$ (or $0.014$ when updates only fire on rare tokens). Thus a small $\Rres$ does not imply a weak or unimportant static term.
+\paragraph{2. Why \texttt{cond\_only} regenerates static residual shifts downstream.}
+Inside \texttt{cond\_only}, module $(\ell,m)$ receives shifted inputs $x_{\ell,m}^{\mathrm{cond}}(t) = x_{\ell,m}^{\mathrm{base}}(t) + e_{\ell,m}(t)$ rather than base inputs. Subtracting the base-measured mean $\bar{\Delta}_{\ell,m} = \Delta W_{\ell,m}\E[x_{\ell,m}^{\mathrm{base}}]$ leaves a non-zero mean output $\Delta W_{\ell,m}\E[e_{\ell,m}]$, and passing zero-mean conditional perturbations $\tilde{\Delta}(t)$ through nonlinearities (RMSNorm, softmax, SiLU gating) further induces non-zero second-order means $\E[\phi(h + \tilde{\Delta}) - \phi(h)] \neq 0$. Consequently, even when \texttt{cond\_only} cancels the mean shift in early layers, the residual mean shift can \emph{regenerate} across depth.
 
-\paragraph{3. A constant shift still induces context-dependent downstream computation.}
-Writing downstream layers after layer $\ell$ as $F_{>\ell}(h_\ell)$ and expanding to first order for a constant perturbation $b_\ell$,
-\begin{equation}
-  F_{>\ell}(h_\ell(t) + b_\ell) - F_{>\ell}(h_\ell(t)) \;\approx\; \bar{J}_\ell b_\ell \;+\; \tilde{J}_\ell(h_\ell(t)) b_\ell,
-  \label{eq:jac}
-\end{equation}
-where $\bar{J}_\ell = \E[J_\ell]$ is the context-free Jacobian mean and $\tilde{J}_\ell(h_\ell(t)) = J_\ell(h_\ell(t)) - \bar{J}_\ell$ depends on the live context. A token-constant bias $b_\ell$ can therefore steer both global token preferences ($\bar{J}_\ell b_\ell$) and context-sensitive routing ($\tilde{J}_\ell(h_\ell(t)) b_\ell$)---provided the base model's Jacobian already couples $b_\ell$ to the required computation. When it does not (e.g., triggering an unprompted multi-step template on \texttt{SmolLM3-3B}), static shifts stall while weight updates succeed.
+\paragraph{3. Context-dependent downstream computation from a constant shift.}
+Expanding downstream layers $F_{>\ell}(h_\ell + b_\ell) - F_{>\ell}(h_\ell) \approx \bar{J}_\ell b_\ell + \tilde{J}_\ell(h_\ell(t)) b_\ell$ shows that a token-constant vector $b_\ell$ can steer both global token preferences ($\bar{J}_\ell b_\ell$) and context-sensitive routing ($\tilde{J}_\ell(h_\ell(t)) b_\ell$)---provided the base model's Jacobian already couples $b_\ell$ to the required computation. When it does not, static shifts stall while weight updates succeed.
 
 % =====================================================================
 \section{Experimental Setup}
@@ -158,154 +156,204 @@ where $\bar{J}_\ell = \E[J_\ell]$ is the context-free Jacobian mean and $\tilde{
 % =====================================================================
 
 \paragraph{Models and tasks.}
-We evaluate four base checkpoints across three model families and six tasks (summarized in Table~\ref{tab:energy}):
+We evaluate five base checkpoints spanning \textbf{three independent model families} (\texttt{Qwen}, \texttt{SmolLM3}, and \texttt{OLMo-3}) and six reasoning benchmarks (full hyperparameters in Appendix Table~\ref{tab:hparams}):
 \begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
-  \item \textbf{Stock \texttt{Qwen/Qwen2.5-7B}} \citep{qwen25technical2024} (7.6B pretrained base, 28 layers, $d{=}3584$, \emph{zero custom SFT}): trained with pure-bf16 GRPO (\texttt{LoRA r=8} on all 7 linear projections, and \texttt{100K Bias-Only GRPO} with $28\times 3584{=}100{,}352$ params $= 0.0013\%$) for 100 steps on Competition MATH Levels 1--5 \citep{hendrycks2021math} and evaluated on full Competition \texttt{MATH-500} ($N{=}500$, \citealt{lightman2023lets}) with symbolic equivalence grading (\texttt{math\_verify}) and binary $\{0,1\}$ reward.
-  \item \textbf{SFT \texttt{Qwen3-4B}} \citep{qwen3technical2025} (36 layers, $d{=}2560$, lightly SFT-formatted for \texttt{<think>/<answer>} tags): evaluated on full \texttt{MATH-500} ($N{=}500$, 3 seeds: 42, 43, 44), \texttt{leg\_counting} ($N{=}200$, 3 seeds: 42, 43, 44), \texttt{basic\_arithmetic} (4B full-parameter GRPO, $N{=}200$, plus 3-seed Bias-RL), \texttt{countdown} ($N{=}100$, LoRA $r\in\{4,8,32\}$), \texttt{syllogism} ($N{=}100$), and \texttt{shortest\_path} ($N{=}100$) from Reasoning Gym \citep{stojanovski2025reasoninggym}.
-  \item \textbf{Stock \texttt{SmolLM3-3B}} \citep{bakouch2025smollm3} (36 layers, $d{=}2048$, zero custom SFT): \texttt{leg\_counting} ($N{=}200$, LoRA $r{=}8$ vs.\ 73K Bias-RL, plus explicit/two-shot prompting controls).
-  \item \textbf{Stock \texttt{Qwen3-4B-Instruct-2507}} (36 layers, $d{=}2560$, zero custom SFT): \texttt{leg\_counting} ($N{=}200$, LoRA $r{=}8$ vs.\ 92K Bias-RL) plus an auxiliary \texttt{countdown} truncation diagnostic (Appendix~\ref{app:extra}).
+  \item \textbf{Stock \texttt{Qwen/Qwen2.5-7B}} \citep{qwen25technical2024} (7.6B pretrained base, 28L, $d{=}3584$, \emph{zero custom SFT}): pure-bf16 GRPO (LoRA $r{=}8$ and 100K Bias-Only GRPO) for 100 steps on Competition MATH Levels 1--5 \citep{hendrycks2021math}, evaluated on full \texttt{MATH-500} ($N{=}500$, \citealt{lightman2023lets}) with symbolic grading (\texttt{math\_verify}) and zero-shot OOD on \texttt{GSM8K} ($N{=}500$).
+  \item \textbf{Stock \texttt{allenai/Olmo-3-1025-7B}} \citep{olmo2025olmo3} (7.3B pretrained base, 32L, $d{=}4096$, full 32-head MHA with QK-Norm, \emph{zero custom SFT}): trained with the identical 100-step pure-bf16 GRPO recipe (LoRA $r{=}8$ and 131K Bias-Only GRPO) on Competition MATH and evaluated on full \texttt{MATH-500} ($N{=}500$).
+  \item \textbf{SFT \texttt{Qwen3-4B}} \citep{qwen3technical2025} (36L, $d{=}2560$, lightly SFT-formatted for \texttt{<think>/<answer>} tags): evaluated on full \texttt{MATH-500} ($N{=}500$, 3 seeds: 42, 43, 44), \texttt{leg\_counting} ($N{=}200$, 3 seeds), \texttt{basic\_arithmetic} (4B full-parameter GRPO, $N{=}200$, plus 3-seed Bias-RL), \texttt{countdown} ($N{=}100$, LoRA $r\in\{4,8,32\}$), \texttt{syllogism} ($N{=}100$), and \texttt{shortest\_path} ($N{=}100$) from Reasoning Gym \citep{stojanovski2025reasoninggym}.
+  \item \textbf{Stock \texttt{SmolLM3-3B}} \citep{bakouch2025smollm3} (36L, $d{=}2048$, zero custom SFT): \texttt{leg\_counting} ($N{=}200$, LoRA $r{=}8$ vs.\ 73K Bias-RL, plus explicit and two-shot prompting controls).
+  \item \textbf{Stock \texttt{Qwen3-4B-Instruct-2507}} (36L, $d{=}2560$, zero custom SFT): \texttt{leg\_counting} ($N{=}200$, LoRA $r{=}8$ vs.\ 92K Bias-RL) plus an auxiliary \texttt{countdown} diagnostic (Appendix~\ref{app:extra}).
 \end{enumerate}
 
-\paragraph{Extraction protocol and held-out leakage check.}
-For every trained model, static means are extracted unsupervised (zero labels, zero optimization) over $24$--$40$ RL-generated trajectories (up to $512$ response tokens each; $6{,}882$--$13{,}037$ response tokens per run). Because these unsupervised trajectories were drawn from the first $24$--$40$ prompts of the evaluation split, we explicitly verified every primary result on the strictly non-overlapping held-out remainder ($N{=}476$ on \texttt{Qwen2.5-7B} MATH-500, $N{=}468$ on \texttt{Qwen3-4B} MATH-500, $N{=}168$ on 4B Full-FT arithmetic, $N{=}176$ on stock \texttt{Qwen3-4B-Instruct}, $N{=}160$ on \texttt{SmolLM3-3B}): all accuracies match within $\pm 0.0003$ to $\pm 0.015$ (e.g., \texttt{ModBias} on \texttt{Qwen2.5-7B} is $57.8\%$ on all 500 vs.\ $57.6\%$ on the strictly disjoint 476; on \texttt{Qwen3-4B} MATH-500 seed 43 it is $66.0\%$ vs.\ $66.0\%$). Unless noted otherwise, all vLLM evaluations use temperature $0.1$, fixed seed $9999$, and exact two-sided paired McNemar tests (noting that McNemar reflects evaluation-set sampling uncertainty, while multi-seed SD captures training-seed variance).
+\paragraph{Extraction protocol, checkpoint selection, and leakage check.}
+Static means are extracted unsupervised (zero labels, zero optimization) over $24$--$40$ RL-generated trajectories (up to $512$--$768$ response tokens each). Because these unsupervised trajectories come from the first $24$--$40$ prompts of the evaluation split, we checked every primary benchmark on the strictly disjoint remainder ($N{=}476$ on \texttt{Qwen2.5-7B} and \texttt{OLMo-3-7B} MATH-500, $N{=}468$ on \texttt{Qwen3-4B} MATH-500, $N{=}168$ on 4B Full-FT arithmetic, $N{=}176$ on stock \texttt{Qwen3-4B-Instruct}, $N{=}160$ on \texttt{SmolLM3-3B}): every condition matches within $\pm 0.0003$ to $\pm 0.015$ (e.g., on \texttt{OLMo-3-7B}, \texttt{Full LoRA} is $58.2\%$ on $N{=}500$ vs.\ $58.0\%$ on $N{=}476$, and \texttt{ModBias} is $44.8\%$ vs.\ $44.5\%$). For checkpoint selection, we use the final training checkpoint everywhere except \texttt{Qwen3-4B} MATH-500 (where checkpoints were evaluated at step 150, before late-step entropy collapse; the same step-150 checkpoint is used uniformly for LoRA, \texttt{ModBias}, \texttt{seq\_resid}, \texttt{cond\_only}, and Bias-RL) and \texttt{SmolLM3-3B} Bias-RL (peaking at step 200 out of 250; step 250 is $38.0\%$). All vLLM evaluations use temperature $0.1$, fixed seed $9999$, and exact two-sided paired McNemar tests computed from raw per-item outputs.
 
 % =====================================================================
-\section{Static vs.\ Conditional Energy and Trained-Update Controls}
+\section{Static Energy and the Three-Way SFT Control}
 \label{sec:energy}
 % =====================================================================
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Static energy decomposition across 10 setups} (nine RLVR runs plus our matched 100-step SFT LoRA null). We report pooled module static fraction $\Rmod$, pooled residual static fraction $\Rres$, unweighted layer/quartile-averaged $\Rresu$ (where saved), and norm-matched isotropic random nulls ($\Rmodr$, $\Rresr$). Multi-seed rows show mean $\pm$ SD across seeds 42, 43, 44.}
+\caption{\textbf{Static energy decomposition across 13 setups} (ten RLVR runs plus three matched SFT LoRA controls: task-aligned SFT on \texttt{leg\_counting} and \texttt{MATH-500}, and unrelated \texttt{WikiText-2} prose SFT). Every row reports $\Rmod$ (with random null $\Rmodr$), pooled $\Rres$ (with $\Rresr$), and a \emph{single uniform definition} of unweighted residual static fraction $\Rresu = \frac{1}{L}\sum_{\ell=0}^{L-1} R^2_{\mathrm{res},\ell}$ averaged across all $L$ layers.}
 \label{tab:energy}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lllcccc@{}}
 \toprule
-\textbf{Base Checkpoint} & \textbf{Task (Update)} & \textbf{Seeds} & $\Rmod$ (rand) & $\Rres$ pooled (rand) & $\Rresu$ / q-avg & \textbf{Tokens} \\
+\textbf{Base Checkpoint} & \textbf{Task (Update)} & \textbf{Seeds} & $\Rmod$ (rand) & $\Rres$ pooled (rand) & $\Rresu$ (all $L$ layers) & \textbf{Tokens} \\
 \midrule
-\multicolumn{7}{@{}l}{\emph{Dense reasoning tasks (stock 7.6B and SFT 4B)}} \\
-\texttt{Qwen2.5-7B} (stock) & \texttt{MATH-500} (LoRA $r{=}8$) & 1 & $0.836$ ($0.485$) & $0.190$ ($0.0086$) & $0.198$ (all 28L) & $10{,}392$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{MATH-500} (LoRA $r{=}8$) & 3 & $0.712\pm 0.052$ ($0.390$) & $0.122\pm 0.046$ ($0.0002$) & --- & $9{,}868$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{basic\_arith} (4B Full-FT) & 1 & $0.711$ ($0.480$) & $0.334$ ($0.0002$) & $0.133$ (4q avg) & $9{,}418$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{leg\_counting} (LoRA $r{=}8$) & 3 & $0.812\pm 0.067$ ($0.420$) & $0.226\pm 0.121$ ($0.0070$) & $0.181$ (s43 4q) & $6{,}882$--$13{,}037$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{countdown} (LoRA $r{=}8$) & 1 & $0.782$ ($0.421$) & $0.418$ ($0.0010$) & --- & $15{,}240$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{shortest\_path} (LoRA $r{=}8$) & 1 & $0.780$ ($0.421$) & $0.313$ ($0.0010$) & --- & $14{,}810$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{syllogism} (LoRA $r{=}8$) & 1 & $0.758$ ($0.421$) & $0.146$ ($0.0010$) & --- & $12{,}450$ \\
+\multicolumn{7}{@{}l}{\emph{Zero-SFT 7B stock models on Competition MATH-500}} \\
+\texttt{Qwen2.5-7B} (stock 7.6B) & \texttt{MATH-500} (LoRA $r{=}8$) & 1 & $0.836$ ($0.485$) & $0.190$ ($0.0086$) & $0.198$ (28L) & $10{,}392$ \\
+\texttt{OLMo-3-7B} (stock 7.3B) & \texttt{MATH-500} (LoRA $r{=}8$) & 1 & $0.547$ ($0.245$) & $0.122$ ($0.0091$) & $0.140$ (32L) & $7{,}447$ \\
 \midrule
-\multicolumn{7}{@{}l}{\emph{Trained-update controls (supervised fine-tuning, zero RL)}} \\
-\texttt{Qwen3-4B} (SFT) & \texttt{leg\_counting} (SFT LoRA $r{=}8$) & 1 & $0.843$ ($0.420$) & $0.342$ ($0.0070$) & $0.123$ (all 36L) & $7{,}814$ \\
-\texttt{Qwen3-4B} (SFT) & \texttt{MATH-500} (SFT LoRA $r{=}8$) & 1 & $0.915$ ($0.390$) & $0.805$ ($0.0002$) & $0.143$ (all 36L) & $7{,}774$ \\
+\multicolumn{7}{@{}l}{\emph{SFT 4B dense reasoning tasks (\texttt{Qwen3-4B})}} \\
+\texttt{Qwen3-4B} (SFT) & \texttt{MATH-500} (LoRA $r{=}8$) & 3 & $0.712\pm .052$ ($0.390$) & $0.122\pm .046$ ($0.0002$) & $0.110^\dagger$ (36L) & $7{,}774$--$9{,}868$ \\
+\texttt{Qwen3-4B} (SFT) & \texttt{basic\_arith} (4B Full-FT) & 1 & $0.711$ ($0.480$) & $0.334$ ($0.0002$) & $0.137$ (36L) & $6{,}158$--$9{,}418$ \\
+\texttt{Qwen3-4B} (SFT) & \texttt{leg\_counting} (LoRA $r{=}8$) & 3 & $0.812\pm .067$ ($0.420$) & $0.226\pm .121$ ($0.0070$) & $0.117^\dagger$ (36L) & $6{,}882$--$13{,}037$ \\
+\texttt{Qwen3-4B} (SFT) & \texttt{countdown} (LoRA $r{=}8$) & 1 & $0.782$ ($0.481$) & $0.418$ ($0.0008$) & $0.189$ (36L) & $32$ trajs ($\le 768$) \\
+\texttt{Qwen3-4B} (SFT) & \texttt{shortest\_path} (LoRA $r{=}8$) & 1 & $0.894$ ($0.489$) & $0.313$ ($0.0008$) & $0.185$ (36L) & $32$ trajs ($\le 768$) \\
+\texttt{Qwen3-4B} (SFT) & \texttt{syllogism} (LoRA $r{=}8$) & 1 & $0.714$ ($0.446$) & $0.146$ ($0.0008$) & $0.151$ (36L) & $32$ trajs ($\le 768$) \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Trained-update controls (100-step SFT LoRA $r{=}8$, zero RL)}} \\
+\texttt{Qwen3-4B} (SFT) & \texttt{leg\_counting} (task SFT) & 1 & $0.843$ ($0.420$) & $0.342$ ($0.0070$) & $0.123$ (36L) & $7{,}814$ \\
+\texttt{Qwen3-4B} (SFT) & \texttt{MATH-500} (task SFT) & 1 & $0.915$ ($0.390$) & $0.805$ ($0.0002$) & $0.143$ (36L) & $7{,}774$ \\
+\texttt{Qwen3-4B} (SFT) & \texttt{WikiText-2} (unrelated SFT) & 1 & $0.910$ ($0.420$) & $0.040$ ($0.0070$) & $0.192$ (36L) & $6{,}882$ \\
 \midrule
 \multicolumn{7}{@{}l}{\emph{Stock 3B/4B boundary case studies}} \\
-\texttt{SmolLM3-3B} (stock) & \texttt{leg\_counting} (LoRA $r{=}8$) & 1 & $0.483$ ($0.228$) & $0.636$ ($0.0327$) & $0.241$ (4q avg) & $11{,}060$ \\
-\texttt{Qwen3-4B-Inst} (stock) & \texttt{leg\_counting} (LoRA $r{=}8$) & 1 & $0.667$ ($0.437$) & $0.014$ ($0.0001$) & --- & $9{,}120$ \\
+\texttt{SmolLM3-3B} (stock) & \texttt{leg\_counting} (LoRA $r{=}8$) & 1 & $0.483$ ($0.228$) & $0.636$ ($0.0327$) & $0.113$ (36L) & $7{,}064$--$11{,}060$ \\
+\texttt{Qwen3-4B-Inst} (stock) & \texttt{leg\_counting} (LoRA $r{=}8$) & 1 & $0.667$ ($0.437$) & $0.014$ ($0.0001$) & $0.081$ (36L) & $9{,}105$ \\
 \bottomrule
 \end{tabular}%
 }
+\vspace{2pt}
+{\footnotesize $^\dagger$All-layer $\Rresu$ measured on primary seed 43 (and on the same 24-trajectory eval pass for \texttt{WikiText-2} SFT: $0.192$ raw / $0.199$ norm-matched to GRPO on \texttt{leg\_counting}; $0.204$ with $\Rmod{=}0.931$ on \texttt{MATH-500}).}
 \end{table}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig1_static_energy_and_convergence.pdf}
-\caption{\textbf{Static residual energy and cross-run alignment.} \textbf{(a)} Pooled residual-stream static fraction $\Rres$ across nine RLVR runs, our matched 100-step SFT LoRA null (purple), and norm-matched random weight perturbations. Unweighted layer/quartile averages are annotated where pooling is skewed by late-layer RMS (notably \texttt{SmolLM3-3B}: $63.6\%$ pooled vs.\ $24.1\%$ quartile mean; stock \texttt{Qwen2.5-7B} is uniform across depth at $19.0\%$ pooled vs.\ $19.8\%$ unweighted). \textbf{(b)} Layer-quartile cosine similarity of post-propagation residual shifts across parameterizations, tasks, SFT vs.\ GRPO, and $(\text{Stock} - \text{SFT})$.}
+\caption{\textbf{Unified unweighted static energy and direction alignment.} \textbf{(a)} All-layer unweighted residual static fraction $\Rresu = \frac{1}{L}\sum_{\ell=0}^{L-1} R^2_{\mathrm{res},\ell}$ across ten RLVR runs, two task-aligned SFT controls (purple), and an unrelated \texttt{WikiText-2} prose SFT control at matched update norm (crimson), alongside norm-matched random nulls (gray). \textbf{(b)} Layer-quartile cosine similarity of post-propagation residual shifts: task-aligned SFT aligns strongly with GRPO in upper layers ($+0.65$ to $+0.76$), whereas unrelated \texttt{WikiText-2} SFT has high static energy yet points orthogonally/negatively ($-0.15$ to $-0.33$).}
 \label{fig:energy}
 \end{figure}
 
-\paragraph{Module vs.\ residual static fractions, and why $\Rres$ does not track causal importance.}
-Table~\ref{tab:energy} and Figure~\ref{fig:energy}a report static energy across all ten setups. Two patterns stand out. First, module-level static energy is consistently high ($\Rmod \in [0.667, 0.843]$ on Qwen models; $0.483$ on \texttt{SmolLM3-3B}), roughly $1.5\times$--$2.1\times$ above norm-matched random updates ($\Rmodr \in [0.228, 0.485]$). On the residual stream, partial cross-module cancellation lowers dense-task $\Rres$ to $0.122$--$0.418$ (while random nulls cancel to $0.0001$--$0.0327$). Importantly, pooling across layers can over-weight final layers where residual RMS is largest: on \texttt{SmolLM3-3B}, pooled $\Rres{=}0.636$ is dominated by the top quartile ($q_3{=}0.673$) while the unweighted four-quartile mean is $0.241$; by contrast, on stock \texttt{Qwen2.5-7B} MATH-500, static energy is uniform across depth ($0.190$ pooled vs.\ $0.198$ unweighted across all 28 layers; quartiles $q_0{=}0.292, q_1{=}0.106, q_2{=}0.160, q_3{=}0.232$).
+\paragraph{Anisotropy differs sharply across model families, and $\Rres$ does not track causal potency.}
+Table~\ref{tab:energy} and Figure~\ref{fig:energy}a report static energy across all 13 setups using a single uniform all-layer unweighted metric $\Rresu$ alongside pooled $\Rres$. Two structural patterns stand out. First, base activation anisotropy varies by roughly $2\times$ across model families: random weight perturbations produce $\Rmodr \in [0.390, 0.489]$ on Qwen models versus only $0.228$ on \texttt{SmolLM3-3B} and $0.245$ on \texttt{OLMo-3-7B}, and learned $\Rmod$ mirrors that gap ($0.667$--$0.915$ on Qwen vs.\ $0.483$ on \texttt{SmolLM3-3B} and $0.547$ on \texttt{OLMo-3-7B}). Second, \textbf{$\Rres$ measures energy share, not causal potency}: pooled $\Rres$ is heavily skewed by final-layer RMS (e.g., $0.636$ pooled vs.\ $0.113$ unweighted on \texttt{SmolLM3-3B}; $0.805$ vs.\ $0.143$ on MATH SFT), and even unweighted $\Rresu$ is highest on \texttt{Qwen2.5-7B} ($0.198$; quartiles $q_0..q_3 = 0.292, 0.106, 0.160, 0.232$) and unrelated \texttt{WikiText-2} SFT ($0.192$), which has zero causal benefit. Static energy therefore motivates causal testing but cannot substitute for it.
 
-Second, \textbf{$\Rres$ is a measure of energy share, not causal potency.} Across setups, $\Rres$ does not monotonically predict how well static steering works: \texttt{SmolLM3-3B} has the highest pooled $\Rres$ ($0.636$) yet the weakest static accuracy recovery ($19\%$ of LoRA's gain), whereas \texttt{MATH-500} on \texttt{Qwen3-4B} has a low $\Rres$ ($0.122$) yet strong static recovery ($67\%$ three-seed mean), and across \texttt{leg\_counting} seeds, seed 44 has the lowest $\Rres$ ($0.105$) yet the highest \texttt{ModBias} accuracy ($74.5\%$; Table~\ref{tab:multiseed}). Static energy therefore motivates causal testing but cannot substitute for it.
-
-\paragraph{Trained-update controls: matched SFT LoRA reproduces the same static shift on both \texttt{leg\_counting} and \texttt{MATH-500}.}
+\paragraph{Three-way SFT control: unrelated prose vs.\ task-aligned SFT vs.\ GRPO.}
 \label{sec:sftnull}
-An isotropic Gaussian perturbation is a weak null because almost any gradient-trained update has non-random structure. To test whether static activation shifts are unique to RLVR, we trained matched 100-step SFT LoRA adapters ($r{=}8$, identical 7 linear projections, AdamW $\text{lr}{=}5\times 10^{-5}$) on disjoint training-split correct trajectories for both \texttt{leg\_counting} (160 pairs from seed 42) and Competition \texttt{MATH} (196 pairs from the MATH training split). As shown in Table~\ref{tab:energy} and Figure~\ref{fig:energy}, both SFT adapters mirror GRPO LoRA closely:
-\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
-  \item \textbf{\texttt{leg\_counting} ($N{=}200$):} SFT LoRA reaches $80.5\%$ accuracy with $\Rmod{=}0.843$, pooled $\Rres{=}0.342$ (unweighted $0.123$), \texttt{ModBias} $66.0\%$ (vs.\ GRPO seed 43 $62.5\%$), and \texttt{Base+36v} $54.5\%$ (vs.\ $54.0\%$), aligning with GRPO at all-layer mean cosine $+0.490$ ($q_0..q_3 = 0.151, 0.347, 0.700, 0.761$).
-  \item \textbf{Competition \texttt{MATH-500} ($N{=}500$):} SFT LoRA reaches $66.4\%$ ($p{=}3.8\times 10^{-11}$ vs.\ base $53.0\%$), with $\Rmod{=}0.915$ and unweighted $\Rresu{=}0.143$ (pooled $0.805$, skewed by final-layer RMS---further illustrating why unweighted per-layer reporting matters). Zero-training \texttt{ModBias} recovers $64.8\%$ ($88\%$ of SFT LoRA's gain, $p{=}1.7\times 10^{-8}$; \texttt{Base+36v} $63.6\%$, $p{=}4.9\times 10^{-7}$), \texttt{cond\_only} independently retains $65.6\%$ ($p{=}2.1\times 10^{-9}$), and the SFT static shift aligns with GRPO MATH at all-layer mean cosine $+0.551$ ($q_0..q_3 = 0.372, 0.448, 0.737, 0.647$).
-\end{itemize}
-
-This aligns with step-0 per-token residual gradient measurements (Figure~\ref{fig:doublecount}b): on 40 rollout trajectories per task, true GRPO gradients are $8.9\times$ (\texttt{basic\_arithmetic}: $1.24\times 10^{-3}$ vs.\ $1.4\times 10^{-4}$) and $23.6\times$ (\texttt{leg\_counting}: $1.18\times 10^{-3}$ vs.\ $5\times 10^{-5}$) more static-coherent than advantage-shuffled nulls, while \textbf{positive-only SFT gradients are even more coherent} ($2.48\times 10^{-3}$ and $2.00\times 10^{-3}$, $1.7\times$--$2.0\times$ above GRPO), with step-0 cosines against trained shifts remaining modest ($+0.07$--$+0.16$ on arithmetic, $+0.01$--$+0.05$ on leg counting). Static activation shifts are therefore a general property of gradient-based post-training over anisotropic activations, not a quirk of GRPO.
+An isotropic Gaussian perturbation is too weak a null because any gradient-trained update has low-rank structure. Conversely, supervised fine-tuning on reward-filtered correct trajectories is already close to a policy-gradient update. To cleanly separate generic optimization geometry from task-specific steering, we trained \emph{three} 100-step SFT LoRA $r{=}8$ adapters (same 7 linear modules, AdamW $\text{lr}{=}5\times 10^{-5}$, zero RL) on \texttt{Qwen3-4B} (SFT):
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Unrelated \texttt{WikiText-2} prose SFT (matched Frobenius norm):} trained on 160 non-math \texttt{wikitext-2-raw-v1} paragraphs (loss $3.37\to 2.01$; raw $\|\Delta W\|_F{=}3.54$, compared to $4.82$ for \texttt{leg\_counting} GRPO and $3.92$ for MATH GRPO; we also evaluated a copy rescaled to exact norm $4.82$). On both \texttt{leg\_counting} and \texttt{MATH-500} activations, this unrelated update produces \emph{higher} static energy than GRPO ($\Rmod{=}0.910$ and $0.931$; $\Rresu{=}0.192$ raw / $0.199$ norm-matched on \texttt{leg\_counting}, $0.204$ on MATH-500). Yet its static residual direction is orthogonal or negative relative to GRPO (mean $\cos{=}-0.090$ raw / $-0.074$ norm-matched on \texttt{leg\_counting}, $q_3{=}-0.329$; mean $\cos{=}+0.021$ on MATH-500, $q_3{=}-0.150$; Figure~\ref{fig:energy}b), and injecting its static shift yields \textbf{zero causal gain} (\texttt{leg\_counting}: full $40.0\%$, \texttt{ModBias} $42.0\%$ vs.\ base $39.5\%$; MATH-500 $N{=}200$: full $47.5\%$, \texttt{ModBias} $52.0\%$ vs.\ base $52.5\%$; naive \texttt{Base+36v} collapses to $0.0\%$ on both).
+  \item \textbf{Task-aligned \texttt{leg\_counting} SFT:} trained on 160 correct trajectories generated by the seed-42 \texttt{Qwen3-4B} RLVR checkpoint on training prompts. It reaches $80.5\%$ accuracy with $\Rmod{=}0.843$, $\Rresu{=}0.123$, \texttt{ModBias} $66.0\%$ (vs.\ GRPO seed 43 $62.5\%$), \texttt{Base+36v} $54.5\%$, and strong upper-layer alignment with GRPO (mean $\cos{=}+0.490$; $q_0..q_3 = 0.151, 0.347, 0.700, 0.761$).
+  \item \textbf{Task-aligned Competition \texttt{MATH-500} SFT:} trained on 196 correct trajectories generated by the \texttt{Qwen3-4B} MATH RLVR checkpoint on disjoint MATH training problems. On full \texttt{MATH-500} ($N{=}500$), SFT LoRA reaches $66.4\%$ ($p{=}3.8\times 10^{-11}$ vs.\ base $53.0\%$), with $\Rmod{=}0.915$, $\Rresu{=}0.143$, \texttt{ModBias} $64.8\%$ ($88\%$ of SFT gain, $p{=}1.7\times 10^{-8}$), \texttt{cond\_only} $65.6\%$ ($p{=}2.1\times 10^{-9}$), and alignment with GRPO MATH at mean $\cos{=}+0.551$ ($q_0..q_3 = 0.372, 0.448, 0.737, 0.647$).
+\end{enumerate}
+Step-0 per-token residual gradient measurements (40 trajectories per task) match this dissociation: true GRPO gradients are $8.9\times$ (\texttt{basic\_arithmetic}: $1.24\times 10^{-3}$ vs.\ $1.4\times 10^{-4}$) and $23.6\times$ (\texttt{leg\_counting}: $1.18\times 10^{-3}$ vs.\ $5\times 10^{-5}$) more static-coherent than advantage-shuffled nulls, while positive-only SFT gradients are $1.7\times$--$2.0\times$ higher still ($2.48\times 10^{-3}$ and $2.00\times 10^{-3}$). Thus \textbf{high static energy is a generic anisotropy consequence of gradient fine-tuning, whereas RLVR and task-aligned SFT aim that inevitable static shift along a causal task-steering direction}.
 
 % =====================================================================
-\section{Causal Sufficiency, Redundancy, and Double-Counting}
+\section{Causal Sufficiency, Format vs.\ Reasoning, and Static Regeneration}
 \label{sec:causal}
 % =====================================================================
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Causal interventions at fixed $1\times$ scale.} Primary zero-training static intervention is \texttt{ModBias} for LoRA runs and \texttt{Base+36v} ($1\times$) for 4B Full-FT. Multi-seed rows show mean $\pm$ SD (and per-seed range) across seeds 42, 43, 44; paired McNemar $p$-values are computed on the primary seed (or single seed for 1-seed runs). Notice mutual redundancy: on dense tasks, \texttt{ModBias} recovers $61\%$--$79\%$ of RL gain while \texttt{cond\_only} retains $84\%$--$104\%$.}
+\caption{\textbf{Causal accuracy at fixed $1\times$ scale across all 10 evaluated setups} (including \texttt{shortest\_path} and stock \texttt{OLMo-3-7B}; exact raw-JSON paired McNemar tests in Appendix Table~\ref{tab:mcnemar}). Multi-seed rows show mean $\pm$ SD across seeds 42, 43, 44. Full-parameter GRPO (\texttt{basic\_arith}) is separated from LoRA because Full-FT also updates norms and embeddings outside the seven linear modules.}
 \label{tab:causal}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llccccccccc@{}}
+\begin{tabular}{@{}llcccccccccc@{}}
 \toprule
-\textbf{Model / Task ($N$)} & \textbf{Seeds} & \textbf{Base} & \textbf{Rand} & \textbf{Base+$L$v} & \textbf{ModBias} & \textbf{Full RL} & \textbf{Full$-$rand} & \textbf{Full$-L$v} & \textbf{cond\_only} & \textbf{Bias-RL} \\
+\textbf{Model / Task ($N$)} & \textbf{Seeds} & \textbf{Base} & \textbf{2-shot} & \textbf{Rand} & \textbf{Base+$L$v} & \textbf{ModBias} & \textbf{seq\_resid} & \textbf{Full RL} & \textbf{Full$-$rand} & \textbf{Full$-L$v} & \textbf{cond\_only} \\
 \midrule
-\multicolumn{11}{@{}l}{\emph{Dense reasoning tasks (stock 7.6B and SFT 4B)}} \\
-\texttt{Qwen2.5-7B} (stock) MATH ($500$) & 1 & $0.412$ & $0.402$ & $0.444$ & $\mathbf{0.578}$ & $0.622$ & $0.612$ & $0.630$ & $\mathbf{0.630}$ & $0.606$ \\
-\texttt{Qwen3-4B} (SFT) MATH ($500$) & 3 & $0.530$ & $0.530^\dagger$ & $0.616{\pm}.016$ & $\mathbf{0.621{\pm}.034}$ & $0.666{\pm}.008$ & $0.666^\dagger$ & $0.648^\dagger$ & $\mathbf{0.654^\dagger}$ & $0.655{\pm}.003$ \\
-\texttt{Qwen3-4B} (SFT) arith Full-FT ($200$) & 1 & $0.630$ & $0.545$ & $\mathbf{0.830}$ & $0.645^\ddagger$ & $0.940$ & $0.920$ & $0.730$ & $\mathbf{0.890}$ & $0.867{\pm}.025$ \\
-\texttt{Qwen3-4B} (SFT) leg ($200$) & 3 & $0.395$ & $0.270^\dagger$ & $0.480{\pm}.054$ & $\mathbf{0.635{\pm}.105}$ & $0.790{\pm}.033$ & $0.785^\dagger$ & $0.688{\pm}.108$ & $\mathbf{0.780^\star}$ & $0.747{\pm}.088$ \\
-\texttt{Qwen3-4B} (SFT) countdown ($100$) & 1 & $0.510$ & $0.420$ & $\mathbf{0.830}$ & $0.730$ & $0.840$ & $0.790$ & $0.670$ & $\mathbf{0.840}$ & --- \\
-\texttt{Qwen3-4B} (SFT) syllogism ($100$) & 1 & $0.830$ & --- & $0.930$ & $\mathbf{0.980}$ & $0.990$ & --- & --- & $\mathbf{0.980}$ & --- \\
+\multicolumn{12}{@{}l}{\emph{Zero-SFT 7B stock models on Competition MATH-500 (head-to-head across two families)}} \\
+\texttt{Qwen2.5-7B} (stock) MATH ($500$) & 1 & $0.412$ & $0.502$ & $0.402$ & $0.444$ & $\mathbf{0.578}$ & $0.532$ & $0.622$ & $0.612$ & $0.630$ & $0.630$ \\
+\texttt{OLMo-3-7B} (stock) MATH ($500$) & 1 & $0.422$ & $0.430$ & $0.386$ & $0.452$ & $0.448$ & $0.428$ & $0.582$ & $0.564$ & $0.530$ & $0.560$ \\
 \midrule
-\multicolumn{11}{@{}l}{\emph{Stock 3B/4B boundary case studies}} \\
-\texttt{SmolLM3-3B} (stock) leg ($200$) & 1 & $0.295$ & $0.015$ & $0.355$ & $0.430$ & $1.000$ & --- & $0.990$ & $0.990$ & $0.435$ \\
-\texttt{Qwen3-4B-Inst} (stock) leg ($200$) & 1 & $0.765$ & $0.785$ & $0.810$ & $0.810$ & $0.960$ & --- & $0.935$ & $0.950$ & $0.985$ \\
+\multicolumn{12}{@{}l}{\emph{SFT \texttt{Qwen3-4B} LoRA dense tasks}} \\
+\texttt{Qwen3-4B} MATH ($500$) & 3 & $0.530$ & $0.618$ & $0.530^\dagger$ & $0.616{\pm}.016$ & $\mathbf{0.621{\pm}.034}$ & $\mathbf{0.662^\dagger}$ & $0.666{\pm}.008$ & $0.666^\dagger$ & $0.648^\dagger$ & $0.654^\dagger$ \\
+\texttt{Qwen3-4B} leg ($200$) & 3 & $0.395$ & $0.355$ & $0.270^\star$ & $0.480{\pm}.054$ & $\mathbf{0.635{\pm}.105}$ & $\mathbf{0.620^\dagger}$ & $0.790{\pm}.033$ & $0.783{\pm}.013$ & $0.688{\pm}.108$ & $0.780^\star$ \\
+\texttt{Qwen3-4B} countdown ($100$) & 1 & $0.510$ & --- & $0.420$ & $\mathbf{0.830}$ & $0.730$ & --- & $0.840$ & $0.790$ & $0.670$ & $0.840$ \\
+\texttt{Qwen3-4B} syllogism ($100$) & 1 & $0.830$ & --- & --- & $0.930$ & $\mathbf{0.980}$ & --- & $0.990$ & --- & --- & $0.980$ \\
+\texttt{Qwen3-4B} shortest\_path ($100$) & 1 & $0.250$ & --- & --- & $0.290$ & $0.300$ & --- & $0.320$ & --- & $0.380$ & $0.440$ \\
+\midrule
+\multicolumn{12}{@{}l}{\emph{Full-parameter GRPO (distinct non-LoRA regime; updates norms and embeddings)}} \\
+\texttt{Qwen3-4B} arith Full-FT ($200$) & 1 & $0.630$ & $0.705$ & $0.545$ & $\mathbf{0.830}$ & $0.695$ & --- & $0.940$ & $0.920$ & $0.730$ & $0.890$ \\
+\midrule
+\multicolumn{12}{@{}l}{\emph{Stock 3B/4B boundary case studies}} \\
+\texttt{SmolLM3-3B} (stock) leg ($200$) & 1 & $0.295$ & $0.715$ & $0.015$ & $0.355$ & $0.430$ & --- & $1.000$ & --- & $0.990$ & $0.990$ \\
+\texttt{Qwen3-4B-Inst} (stock) leg ($200$) & 1 & $0.765$ & --- & $0.785$ & $0.810$ & $0.810$ & --- & $0.960$ & --- & $0.935$ & $0.950$ \\
 \bottomrule
 \end{tabular}%
 }
 \vspace{2pt}
-{\footnotesize $^\dagger$Measured on seed 43 (where MATH full$=0.674$, ModBias$=0.660$; leg final full$=0.795$, ModBias$=0.625$, Full$-$36v$=0.650$). $^\star$Measured at leg seed 43 step 150 (full$=0.790$, ModBias$=0.635$, Full$-$36v$=0.665$). $^\ddagger$Full-FT updates norms/embeddings beyond the 7 linear modules, so \texttt{Base+36v} ($1\times$) is the primary static intervention for Full-FT.}
+{\footnotesize $^\dagger$Seed 43 (where MATH full$=0.674$, ModBias$=0.660$; leg final full$=0.795$, ModBias$=0.625$, Full$-$36v$=0.650$). $^\star$Leg seed 43 step 150 (full$=0.790$, ModBias$=0.635$, Full$-$36v$=0.665$). Bias-RL numbers appear in Section~\ref{sec:regimes} and Figure~\ref{fig:biasrl}.}
 \end{table}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig2_causal_interventions.pdf}
-\caption{\textbf{Causal interventions with 95\% Wilson confidence intervals.} \textbf{(a)} Stock \texttt{Qwen2.5-7B} (zero custom SFT) on full MATH-500 ($N{=}500$): zero-training \texttt{ModBias} recovers $79\%$ of LoRA's gain ($41.2\%\to 57.8\%$, $p{=}3.4\times 10^{-15}$), while \texttt{cond\_only} retains $63.0\%$. \textbf{(b)} SFT \texttt{Qwen3-4B} MATH-500 ($N{=}500$, seed 43; 3-seed \texttt{ModBias} mean $62.1\pm 3.4\%$). \textbf{(c)} 4B Full-FT \texttt{basic\_arithmetic} ($N{=}200$): \texttt{Full$-$rand} stays at $92.0\%$ ($p{=}0.39$ vs.\ Full-FT) whereas \texttt{Full$-$36v} drops to $73.0\%$ ($p{=}4.1\times 10^{-10}$ vs.\ \texttt{Full$-$rand}), while \texttt{cond\_only} retains $89.0\%$. \textbf{(d)} Stock \texttt{Qwen3-4B-Instruct} \texttt{leg\_counting}: Bias-RL hits $98.5\%$ while unconstrained LoRA is conditional (\texttt{ModBias} $81.0\%$, \texttt{cond\_only} $95.0\%$).}
+\caption{\textbf{Causal interventions with 95\% Wilson confidence intervals.} \textbf{(a)} Stock \texttt{Qwen2.5-7B} (zero SFT) MATH-500 ($N{=}500$): \texttt{ModBias} ($57.8\%$) and \texttt{Base+seq\_resid} ($53.2\%$) beat two-shot prompting ($50.2\%$) and naive \texttt{Base+28v} ($44.4\%$). \textbf{(b)} Stock \texttt{OLMo-3-7B} (zero SFT) MATH-500 ($N{=}500$): all static methods---including exact $1.00\times$ \texttt{seq\_resid} ($42.8\%$) and 131K Bias-RL ($45.6\%$)---stall far below Full LoRA ($58.2\%$). \textbf{(c)} SFT \texttt{Qwen3-4B} MATH-500 ($N{=}500$, seed 43): exact $1.00\times$ \texttt{seq\_resid} reaches $66.2\%$ ($92\%$ of LoRA), ahead of two-shot prompting ($61.8\%$). \textbf{(d)} 4B Full-FT \texttt{basic\_arithmetic} ($N{=}200$): distinct non-LoRA pattern where layer-level static shifts are both sufficient ($83.0\%$) and necessary (\texttt{Full$-$36v} $73.0\%$ vs.\ \texttt{Full$-$rand} $92.0\%$).}
 \label{fig:causal}
 \end{figure}
 
-\subsection{Static and Conditional Components Are Mutually Redundant on Dense Tasks}
+\subsection{Disentangling Format Elicitation From Reasoning Accuracy on MATH-500}
+\label{sec:format}
 
-Table~\ref{tab:causal} and Figure~\ref{fig:causal} summarize causal accuracy at a uniform $1\times$ injection scale (full paired McNemar statistics in Appendix Table~\ref{tab:mcnemar} and per-seed breakdowns in Appendix Table~\ref{tab:multiseed}).
+\begin{table}[t]
+\centering
+\caption{\textbf{Format completion vs.\ reasoning accuracy across all three MATH-500 models ($N{=}500$).} We report overall accuracy (\texttt{Acc}), valid answer-tag/boxed rate (\texttt{Fmt}), accuracy conditioned on formatted outputs (\texttt{Acc|Fmt}), accuracy restricted strictly to the subset of items already formatted by the base model (\texttt{BaseFmt}, $n{=}340$ for \texttt{Qwen2.5-7B}, $432$ for \texttt{OLMo-3-7B}, $324$ for \texttt{Qwen3-4B}), and truncation rate (\texttt{Cut}).}
+\label{tab:format}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l|ccccc|ccccc|ccccc@{}}
+\toprule
+ & \multicolumn{5}{c|}{\textbf{Stock \texttt{Qwen2.5-7B} (0 SFT)}} & \multicolumn{5}{c|}{\textbf{Stock \texttt{OLMo-3-7B} (0 SFT)}} & \multicolumn{5}{c}{\textbf{SFT \texttt{Qwen3-4B} (s43)}} \\
+\textbf{Condition} & Acc & Fmt & Acc|Fmt & BaseFmt & Cut & Acc & Fmt & Acc|Fmt & BaseFmt & Cut & Acc & Fmt & Acc|Fmt & BaseFmt & Cut \\
+\midrule
+Base & $.412$ & $.680$ & $.606$ & $.606$ & $.238$ & $.422$ & $.864$ & $.488$ & $.488$ & $.062$ & $.530$ & $.648$ & $.790$ & $.790$ & $.158$ \\
+2-shot prompt & $.502$ & $.924$ & $.543$ & --- & $.076$ & $.430$ & $.966$ & $.445$ & --- & $.034$ & $.618$ & $.894$ & $.691$ & --- & $.084$ \\
+Rand $L$v & $.402$ & $.670$ & $.600$ & $.541$ & $.244$ & $.386$ & $.848$ & $.455$ & $.424$ & $.066$ & $.530$ & $.656$ & $.780$ & $.685$ & $.156$ \\
+\texttt{Base+$L$v} (naive) & $.444$ & $.688$ & $.645$ & $.515$ & $.226$ & $.452$ & $.876$ & $.516$ & $.474$ & $.070$ & $.634$ & $.772$ & $.808$ & $.741$ & $.210$ \\
+\texttt{Base+seq\_resid} & $.532$ & $.814$ & $.654$ & --- & $.100$ & $.428$ & $.844$ & $.507$ & --- & $.058$ & $.662$ & $.836$ & $.792$ & --- & $.162$ \\
+\texttt{ModBias} ($1\times$) & $.578$ & $.822$ & $\mathbf{.703}$ & $\mathbf{.671}$ & $.104$ & $.448$ & $.860$ & $.521$ & $.463$ & $.076$ & $.660$ & $.856$ & $.769$ & $.775$ & $.140$ \\
+\texttt{Bias-RL} & $.606$ & $.882$ & $.687$ & $.656$ & $.096$ & $.456$ & $.914$ & $.499$ & $.477$ & $.052$ & $.654$ & $.834$ & $.782$ & $.753$ & $.166$ \\
+\texttt{Full LoRA} & $.622$ & $.892$ & $\mathbf{.697}$ & $\mathbf{.673}$ & $.070$ & $.582$ & $.914$ & $\mathbf{.637}$ & $\mathbf{.600}$ & $.088$ & $.674$ & $.838$ & $.804$ & $.787$ & $.164$ \\
+\texttt{cond\_only} & $.630$ & $.882$ & $\mathbf{.714}$ & $.665$ & $.078$ & $.560$ & $.920$ & $.609$ & $.562$ & $.072$ & $.654$ & $.822$ & $.796$ & $.778$ & $.180$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
-\paragraph{Stock 7.6B \texttt{Qwen2.5-7B} on Competition MATH-500 ($N{=}500$, zero custom SFT).}
-A central concern with SFT-initialized checkpoints is that a static shift might merely undo damage introduced by custom SFT formatting. Our stock \texttt{Qwen2.5-7B} run rules this out directly. Starting from the untouched pretrained base ($41.2\%$ accuracy, $68.0\%$ boxed rate), 100 steps of LoRA $r{=}8$ GRPO lifts accuracy to $62.2\%$ ($+21.0$ pts, $+130/{-}25$, $p{=}2.6\times 10^{-18}$). Extracting the module-level static mean with zero additional training and adding it to the frozen base model (\texttt{ModBias}) lifts accuracy to \textbf{$57.8\%$} ($+16.6$ pts, $+101/{-}18$, $p{=}3.4\times 10^{-15}$), recovering \textbf{$79.0\%$} of full LoRA's gain (compared to $40.2\%$ for norm-matched random vectors, $p{=}0.66$). At the same time, subtracting those same module means from the trained LoRA model (\texttt{cond\_only}) yields \textbf{$63.0\%$} ($p{=}0.69$ vs.\ full LoRA), and \texttt{Full$-$28v} yields $63.0\%$ ($p{=}0.72$). Thus on stock 7.6B \texttt{Qwen2.5-7B}, both the static and input-conditional pathways are independently sufficient.
+A critical concern with any base-model math RL result is whether accuracy gains merely reflect learning to emit the graded answer delimiter (\texttt{\textbackslash boxed\{\}} or \texttt{<answer>}) rather than improving reasoning. Table~\ref{tab:format} dissects every MATH-500 condition across all three models, revealing three sharply distinct regimes:
 
-\paragraph{Zero-shot out-of-distribution transfer to \texttt{GSM8K} ($N{=}500$).}
-To test whether \texttt{Qwen2.5-7B}'s static shift transfers beyond MATH-500, we evaluated the exact MATH-extracted static biases and MATH-trained models zero-shot on the first $500$ test problems of \texttt{GSM8K} (using the same boxed prompt and \texttt{math\_verify} grader). Stock \texttt{Qwen2.5-7B} scores $19.0\%$ ($40.6\%$ boxed rate; norm-matched random vectors drop to $13.2\%$, $p{=}0.0035$). Zero-training \texttt{ModBias} extracted from MATH lifts \texttt{GSM8K} accuracy to \textbf{$77.6\%$} ($+58.6$ pts, $+297/{-}4$, $p{=}1.7\times 10^{-82}$, $86.6\%$ boxed rate), compared to $87.4\%$ for full MATH LoRA ($99.8\%$ boxed), $89.0\%$ for MATH-trained 100K Bias-Only GRPO ($97.4\%$ boxed), and \textbf{$88.8\%$} for \texttt{cond\_only} ($99.8\%$ boxed). Candidly, on a raw pretrained base a large share of this jump reflects eliciting consistent \texttt{\textbackslash boxed\{\}} formatting ($40.6\%\to 86.6\%$) alongside arithmetic execution; even so, mutual redundancy (\texttt{ModBias} $77.6\%$ and \texttt{cond\_only} $88.8\%$) transfers intact to an unseen benchmark.
-
-\paragraph{SFT \texttt{Qwen3-4B} across five tasks and three seeds.}
-The same mutual redundancy holds across our SFT \texttt{Qwen3-4B} suite:
 \begin{itemize}[leftmargin=1.5em,itemsep=2pt]
-  \item \textbf{Full MATH-500 ($N{=}500$, 3 seeds):} Base scores $53.0\%$ ($1{,}276$ chars). Across seeds 42, 43, and 44, full LoRA reaches $66.6\pm 0.8\%$ ($66.6, 67.4, 65.8\%$). Fixed $1\times$ \texttt{ModBias} reaches $62.1\pm 3.4\%$ ($59.6, 66.0, 60.8\%$), recovering $67\%$ of LoRA's gain on average (per-seed range $48\%$--$90\%$; seed 43 paired $p{=}1.6\times 10^{-10}$, shorter mean length $1{,}222$ chars vs.\ base $1{,}276$). Yet \texttt{cond\_only} retains $65.4\%$ on seed 43 ($-2.0$ pts vs.\ full LoRA) and \texttt{Full$-$36v} retains $64.8\%$ ($p{=}0.13$ vs.\ full; $p{=}0.31$ vs.\ \texttt{Full$-$rand} $66.6\%$).
-  \item \textbf{4B Full-Parameter GRPO on \texttt{basic\_arithmetic} ($N{=}200$):} Full-FT lifts base from $63.0\%$ to $94.0\%$ ($+31.0$ pts). Injecting the 36 static residual vectors at fixed $1\times$ scale reaches $83.0\%$ ($+20.0$ pts, $+44/{-}4$, $p{=}1.5\times 10^{-9}$, $65\%$ of Full-FT gain; scaling to $1.5\times$ reaches $86.0\%$, reported only as a sensitivity check, not our primary metric). Meanwhile, \texttt{cond\_only} retains $89.0\%$ ($-5.0$ pts).
-  \item \textbf{\texttt{leg\_counting} ($N{=}200$, 3 seeds):} Base scores $39.5\%$ and LoRA reaches $79.0\pm 3.3\%$ ($75.5, 79.5, 82.0\%$). Fixed $1\times$ \texttt{ModBias} reaches $63.5\pm 10.5\%$ ($53.5, 62.5, 74.5\%$), recovering $61\%$ of LoRA's gain on average (per-seed range $39\%$--$82\%$; step-150 seed 43 $63.5\%$, $p{=}9.7\times 10^{-11}$). Meanwhile, \texttt{cond\_only} retains $78.0\%$ (at step 150 vs.\ $79.0\%$ full).
-  \item \textbf{\texttt{countdown} and \texttt{syllogism} ($N{=}100$):} On \texttt{syllogism}, base $83\%$ rises to $99\%$ with LoRA, $98\%$ with \texttt{ModBias}, and $98\%$ with \texttt{cond\_only}. On \texttt{countdown}, base $51\%$ (0\% \texttt{<answer>} tags) rises to $84\%$ ($84\%$ tags) with LoRA $r{=}8$; \texttt{Base+36v} recovers $83\%$ reasoning accuracy ($p{=}1.9\times 10^{-7}$) while emitting only $10\%$ tags, whereas \texttt{cond\_only} retains both $84\%$ reasoning accuracy and $84\%$ tags---again confirming redundancy on reasoning while format tags depend strictly on conditional weights. (LoRA $r{=}4$ and $r{=}32$ controls appear in Appendix~\ref{app:extra}.)
+  \item \textbf{Stock \texttt{Qwen2.5-7B} (both format completion AND genuine $+9.7$-pt reasoning lift):} Base \texttt{Qwen2.5-7B} boxes $68.0\%$ of problems ($41.2\%$ overall, $60.6\%$ accuracy-given-boxed). Because \texttt{ModBias} and \texttt{Full LoRA} raise boxed rate only to $82.2\%$ and $89.2\%$ (not $100\%$), accuracy-given-boxed jumps from $60.6\%$ to \textbf{$70.3\%$} under zero-training \texttt{ModBias} ($+9.7$ pts), \textbf{$69.7\%$} under \texttt{Full LoRA}, and \textbf{$71.4\%$} under \texttt{cond\_only}. Even restricted strictly to the 340 problems where the base model \emph{already} produced a boxed answer, \texttt{ModBias} improves accuracy from $60.6\%$ to $67.1\%$ (matching \texttt{Full LoRA} $67.3\%$). Most decisively, a two-shot prompt pushes boxed rate \emph{higher} ($92.4\%$) than every RL condition yet yields only $50.2\%$ overall and \emph{drops} accuracy-given-boxed to $54.3\%$ ($-16.0$ pts below \texttt{ModBias}). The same holds zero-shot out-of-distribution on \texttt{GSM8K} ($N{=}500$): base scores $19.0\%$ ($40.6\%$ boxed, $46.8\%$ accuracy-given-boxed), whereas MATH-extracted \texttt{ModBias} reaches $77.6\%$ ($86.6\%$ boxed, \textbf{$89.6\%$} accuracy-given-boxed, $+42.8$ pts above base; $p{=}1.7\times 10^{-82}$) alongside \texttt{Full LoRA} ($87.4\%$, $87.6\%$ accuracy-given-boxed) and \texttt{cond\_only} ($88.8\%$).
+  \item \textbf{SFT \texttt{Qwen3-4B} (termination / formatting bottleneck):} Here base accuracy-given-formatted is already $79.0\%$ ($64.8\%$ \texttt{<answer>} tag rate, $15.8\%$ truncation). LoRA, \texttt{ModBias}, and \texttt{seq\_resid} leave accuracy-given-formatted near $77\%$--$80\%$ while raising formatted completion from $64.8\%$ to $83.6\%$--$85.6\%$. Again, two-shot prompting achieves a higher format rate ($89.4\%$) yet degrades accuracy-given-formatted to $69.1\%$ ($61.8\%$ overall vs.\ $66.2\%$ for \texttt{seq\_resid}).
+  \item \textbf{Stock \texttt{OLMo-3-7B} (pure reasoning lift where static shifts fail):} Base \texttt{OLMo-3-7B} already boxes $86.4\%$ of answers ($42.2\%$ overall, $48.8\%$ accuracy-given-boxed, $637$ chars). From-scratch 131K \texttt{Bias-RL} raises the boxed rate to $91.4\%$---matching \texttt{Full LoRA}---yet leaves accuracy-given-boxed essentially flat at $49.9\%$ ($45.6\%$ overall, $p{=}0.11$ n.s.), and two-shot prompting hits $96.6\%$ boxed rate at only $43.0\%$ accuracy ($44.5\%$ accuracy-given-boxed). By contrast, \texttt{Full LoRA} expands chain-of-thought length ($637\to 1{,}030$ chars) and lifts accuracy-given-boxed from $48.8\%$ to \textbf{$63.7\%$} ($+14.9$ pts; $58.2\%$ overall, $p{=}7.4\times 10^{-13}$), and \texttt{BaseFmt} accuracy from $48.8\%$ to $60.0\%$.
 \end{itemize}
 
-\paragraph{Is SFT-checkpoint RLVR merely undoing SFT damage?}
-Because our custom SFT checkpoint scores $39.5\%$ on \texttt{leg\_counting} versus $76.5\%$ for stock \texttt{Qwen3-4B-Instruct}, we directly measured the per-layer mean activation difference $\mu_{\text{stock}-\text{SFT}}$ between stock \texttt{Qwen3-4B} (and \texttt{Qwen3-4B-Instruct}) and SFT \texttt{Qwen3-4B} on the same 24 \texttt{leg\_counting} trajectories. The RL static shifts show partial alignment with $\mu_{\text{stock}-\text{SFT}}$ in upper layers (all-layer mean cosine $+0.20$ for \texttt{leg\_counting}, $+0.28$ for arithmetic, $+0.18$ for MATH-500; upper-quartile $q_3$ cosine $+0.41$--$+0.51$; Figure~\ref{fig:energy}b). However, causally injecting $\mu_{\text{stock}-\text{SFT}}$ into SFT \texttt{Qwen3-4B} on \texttt{leg\_counting} ($N{=}200$) lifts accuracy only from $39.5\%$ to $47.0\%$ raw ($44.5\%$ norm-matched; $44.5\%$ for $\mu_{\text{inst}-\text{SFT}}$)---far below \texttt{ModBias} ($63.5\%$) and LoRA ($79.0\%$). Thus while SFT-checkpoint RLVR partially moves back toward the stock representation in late layers, undoing SFT accounts for at most a small fraction of the static gain, and our zero-SFT \texttt{Qwen2.5-7B} run confirms $+16.6$ pts with no custom SFT at all.
+\paragraph{Dense Qwen tasks, \texttt{shortest\_path}, Full-FT arithmetic, and SFT-damage check.}
+Across SFT \texttt{Qwen3-4B} LoRA tasks (Table~\ref{tab:causal}), two-shot prompting falls far behind RLVR static shifts on every task tested (\texttt{leg\_counting}: $35.5\%$ vs.\ \texttt{ModBias} $63.5\pm 10.5\%$ and \texttt{seq\_resid} $62.0\%$; \texttt{basic\_arithmetic}: $70.5\%$ vs.\ \texttt{Base+36v} $83.0\%$), ruling out the hypothesis that RLVR static shifts merely mimic an in-context task vector. On \texttt{syllogism}, \texttt{ModBias} recovers $98\%$ ($99\%$ full); on \texttt{countdown}, \texttt{Base+36v} recovers $83\%$ reasoning accuracy ($10\%$ tags) while \texttt{cond\_only} preserves both $84\%$ accuracy and $84\%$ tags; on the low-gain \texttt{shortest\_path} task ($25\%\to 32\%$), \texttt{ModBias} recovers $30\%$ while \texttt{cond\_only} rises to $44\%$, indicating slight static interference on graph search.
 
-\subsection{Why \texttt{ModBias} Beats \texttt{Base+\texorpdfstring{$L$}{L}v} and Why \texttt{Full\texorpdfstring{$-$}{-}36v} Differs From \texttt{cond\_only}}
-\label{sec:doublecount}
+Separately, \textbf{4B Full-Parameter GRPO on \texttt{basic\_arithmetic}} does \emph{not} fit the LoRA pattern: because full fine-tuning modifies RMSNorm scales and embeddings outside the seven linear projections, \texttt{ModBias} recovers only $21\%$ of the gain ($63.0\%\to 69.5\%$, $+20/{-}7$, $p{=}0.019$), whereas layer-level \texttt{Base+36v} ($1\times$) recovers $65\%$ ($83.0\%$, $p{=}1.5\times 10^{-9}$) and subtracting those 36 layer vectors (\texttt{Full$-$36v}) drops accuracy by $-21.0$ pts ($94.0\%\to 73.0\%$, vs.\ \texttt{Full$-$rand} $92.0\%$, paired $p{=}4.1\times 10^{-10}$), while \texttt{cond\_only} drops significantly by $-5.0$ pts ($89.0\%$, $+2/{-}12$, $p{=}0.013$ vs.\ Full-FT). Finally, to verify that SFT-checkpoint RLVR is not merely undoing custom SFT damage, we measured the mean difference $\mu_{\text{stock}-\text{SFT}}$ between stock and SFT \texttt{Qwen3-4B} on \texttt{leg\_counting}: RL static shifts show partial upper-layer cosine ($+0.41$--$+0.51$ in $q_3$, mean $+0.18$--$+0.28$), yet injecting $\mu_{\text{stock}-\text{SFT}}$ into SFT \texttt{Qwen3-4B} lifts \texttt{leg\_counting} only to $47.0\%$ raw ($44.5\%$ norm-matched) vs.\ $63.5\%$ for \texttt{ModBias}---consistent with our zero-SFT \texttt{Qwen2.5-7B} result.
 
-Two apparent puzzles appear in Table~\ref{tab:causal}: (1) \texttt{ModBias} beats \texttt{Base+$L$v} by $+13.4$ pts on \texttt{Qwen2.5-7B} ($57.8\%$ vs.\ $44.4\%$), $+15.5$ pts on \texttt{leg\_counting} ($63.5\%$ vs.\ $48.0\%$), and $+2.6$ pts on \texttt{Qwen3-4B} MATH-500 seed 43 ($66.0\%$ vs.\ $63.4\%$), and scaling \texttt{Base+$L$v} to $1.5\times$ collapses \texttt{Qwen2.5-7B} ($33.6\%$) and \texttt{leg\_counting} ($17.5\%$); (2) subtracting the static shift at the residual layer (\texttt{Full$-$36v}) drops accuracy by $-21.0$ pts on 4B Full-FT arithmetic and $-14.5$ pts on \texttt{leg\_counting} seed 43, whereas subtracting it inside modules (\texttt{cond\_only}) costs only $-5.0$ pts and $-1.0$ pt.
+\subsection{Nonlinear Coupling: Static Regeneration in \texttt{cond\_only}, Sign Inversion in \texttt{Full\texorpdfstring{$-$}{-}\texorpdfstring{$L$}{L}v}, and Sequential Matching}
+\label{sec:coupling}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Measured residual-stream mean shifts across all six models/tasks} (norm ratio $\|\bar{h}_{\mathrm{int}} - \bar{h}_{\mathrm{base}}\| / \|\bar{h}_{\mathrm{RL}} - \bar{h}_{\mathrm{base}}\|$ and signed cosine $\cos(\bar{\delta}_{\mathrm{int}}, \bar{\delta}_{\mathrm{RL}})$). \texttt{cond\_only} cancels early layers but \emph{regenerates} $57\%$--$88\%$ of Full RL's upper-layer static residual shift; \texttt{Full$-L$v} over-subtracts and inverts sign; \texttt{Base+$L$v} overshoots $1.3\times$--$2.5\times$; sequential extraction (\texttt{Base+seq\_resid}) matches Full RL to $0.98\times$--$1.00\times$ ($\cos\ge 0.995$).}
+\label{tab:coupling}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l|cc|cc|cc|cc|cc@{}}
+\toprule
+ & \multicolumn{2}{c|}{\texttt{cond\_only}} & \multicolumn{2}{c|}{\texttt{Full$-L$v}} & \multicolumn{2}{c|}{\texttt{Base+ModBias}} & \multicolumn{2}{c|}{\texttt{Base+$L$v} (naive)} & \multicolumn{2}{c}{\texttt{Base+seq\_resid}} \\
+\textbf{Model / Task} & Ratio ($q_0\to q_3$) & Cos ($q_3$) & Ratio ($q_3$) & Cos ($q_3$) & Ratio ($q_3$) & Cos & Ratio ($q_3$) & Cos & Ratio & Cos \\
+\midrule
+\texttt{Qwen2.5-7B} MATH & $.60\times$ ($.28\to .88$) & $.81$ ($\mathbf{.996}$) & $.79$ ($1.19$) & $-.40$ ($\mathbf{-.84}$) & $.61$ ($.43$) & $.93$ & $1.55$ ($2.11$) & $.89$ & $\mathbf{.998}$ & $\mathbf{.998}$ \\
+\texttt{OLMo-3-7B} MATH & $.76\times$ ($.77\to .85$) & $.59$ ($\mathbf{.989}$) & $.76$ ($1.03$) & $-.02$ ($+.11$) & $.67$ ($.25$) & $.89$ & $1.32$ ($1.42$) & $.82$ & $\mathbf{.983}$ & $\mathbf{.997}$ \\
+\texttt{Qwen3-4B} leg s43 & $.68\times$ ($.57\to .74$) & $.88$ ($\mathbf{.980}$) & $.89$ ($1.10$) & $-.15$ ($\mathbf{-.76}$) & $.51$ ($.36$) & $.82$ & $1.52$ ($2.25$) & $.80$ & $\mathbf{.998}$ & $\mathbf{.998}$ \\
+\texttt{Qwen3-4B} MATH s43 & $.57\times$ ($.31\to .57$) & $.73$ ($\mathbf{.897}$) & $.87$ ($1.21$) & $-.39$ ($\mathbf{-.84}$) & $.67$ ($.57$) & $.93$ & $1.57$ ($2.15$) & $.90$ & $\mathbf{.990}$ & $\mathbf{.995}$ \\
+\texttt{Qwen3-4B} countdown & $.56\times$ ($.27\to .71$) & $.87$ ($\mathbf{.924}$) & $.89$ ($1.38$) & $-.48$ ($\mathbf{-.76}$) & $.61$ ($.43$) & $.89$ & $1.69$ ($2.29$) & $.91$ & --- & --- \\
+\texttt{Qwen3-4B} Full-FT arith & $.64\times$ ($.44\to .75$) & $.96$ ($\mathbf{.988}$) & $.88$ ($1.42$) & $-.56$ ($\mathbf{-.89}$) & $.42$ ($.30$) & $.92$ & $1.70$ ($2.47$) & $.92$ & --- & --- \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig5_gradient_coherence_theory.pdf}
-\caption{\textbf{Diagnostic controls.} \textbf{(a)} Upstream double-counting check: ratio of actual steered mean shift norm to target Full-RL mean shift norm across layer quartiles. \texttt{Base+36v} overshoots Full RL by $1.52\times$--$2.25\times$ in upper layers (max $3.49\times$), whereas \texttt{Base+ModBias} never overshoots ($0.51\times$--$0.67\times$, lower L2 error, higher cosine). \textbf{(b)} Step-0 per-token residual gradient coherence across 40 trajectories per task: true GRPO exceeds advantage-shuffled nulls by $8.9\times$--$23.6\times$, and positive-only SFT is $1.7\times$--$2.0\times$ higher still.}
-\label{fig:doublecount}
+\caption{\textbf{Measured layer-mean activation shifts across depth quartiles.} \textbf{(a)} Mean shift norm ratio relative to Full RL: \texttt{Base+$L$v} overshoots monotonically ($1.3\times$--$2.2\times$), \texttt{Base+ModBias} undershoots ($0.4\times$--$0.9\times$), \texttt{Base+seq\_resid} hits an exact $1.00\times$ match, and \texttt{cond\_only} cancels early layers ($0.28\times$) before \emph{regenerating} to $0.88\times$ in $q_3$. \textbf{(b)} Signed cosine alignment with Full RL's mean shift: \texttt{cond\_only} regenerates directly into the Full-RL direction ($+0.980$ to $+0.996$ in $q_3$ across Qwen and OLMo-3), whereas \texttt{Full$-L$v} over-subtracts and inverts the shift direction ($-0.841$ to $-0.894$ in $q_3$).}
+\label{fig:coupling}
 \end{figure}
 
-We resolve both puzzles with two direct controls:
+Table~\ref{tab:causal} shows a striking asymmetry across every LoRA benchmark: subtracting base-measured module means (\texttt{cond\_only}) leaves accuracy statistically indistinguishable from Full LoRA ($p{=}0.69$ on \texttt{Qwen2.5-7B}, $p{=}0.21$ on \texttt{OLMo-3-7B}, $p{=}0.23$ on \texttt{Qwen3-4B} MATH-500, $p{=}0.63$ on \texttt{leg\_counting}, $p{=}0.50$ on \texttt{SmolLM3-3B}), whereas subtracting layer-level vectors (\texttt{Full$-L$v}) causes a significant directional drop on 4B Full-FT arithmetic ($-21.0$ pts vs.\ \texttt{Full$-$rand} $-2.0$ pts, $p{=}4.1\times 10^{-10}$), \texttt{leg\_counting} seeds 42 and 43 ($-15.0$ and $-14.5$ pts vs.\ \texttt{Full$-$rand} $+1.5$ and $-1.0$ pts, $p{=}1.1\times 10^{-6}$ and $p{=}3.5\times 10^{-6}$; seed 44 drops only $-1.0$ pt, $p{=}0.51$), \texttt{countdown} ($-17.0$ vs.\ $-5.0$, $p{=}0.012$), and \texttt{OLMo-3-7B} ($-5.2$ vs.\ $-1.8$, $p{=}0.0043$ vs.\ Full). Meanwhile, on the sufficiency side, \texttt{ModBias} outperforms \texttt{Base+$L$v} on \texttt{Qwen2.5-7B} ($+13.4$ pts) and \texttt{leg\_counting} ($+15.5$ pts), but trails \texttt{Base+$L$v} on \texttt{countdown} ($73\%$ vs.\ $83\%$) and 4B Full-FT arithmetic ($69.5\%$ vs.\ $83.0\%$).
 
-\paragraph{Control 1: \texttt{Full$-$rand} rules out generic perturbation damage.}
-Subtracting layer-wise norm-matched random vectors from the fine-tuned model (\texttt{Full$-$rand}, Table~\ref{tab:causal}) barely changes accuracy: $94.0\%\to 92.0\%$ on 4B Full-FT arithmetic ($p{=}0.39$ vs.\ Full-FT; paired \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand}: $+40/{-}2$, $p{=}4.1\times 10^{-10}$), $79.5\%\to 78.5\%$ on \texttt{leg\_counting} seed 43 ($p{=}0.75$ vs.\ Full; $p{=}3.5\times 10^{-6}$ vs.\ \texttt{Full$-$36v} $65.0\%$), $84.0\%\to 79.0\%$ on \texttt{countdown} ($p{=}0.13$ vs.\ Full; $p{=}0.012$ vs.\ \texttt{Full$-$36v} $67.0\%$), and $67.4\%\to 66.6\%$ on \texttt{MATH-500} ($p{=}0.63$). The \texttt{Full$-$36v} drop is therefore genuinely directional, not generic perturbation noise.
-
-\paragraph{Control 2: \texttt{Base+36v} double-counts upstream shifts by $1.5\times$--$2.3\times$.}
-Because $\bar{\delta}_\ell$ is measured end-to-end in the fine-tuned model (Eq.~\ref{eq:block-delta}), it already contains block $\ell$'s response to upstream shifts from layers $0,\dots,\ell-1$. When we inject $\bar{\delta}_0,\dots,\bar{\delta}_{L-1}$ back into the base model, the base blocks respond to those upstream shifts a \emph{second} time. To verify this, we ran teacher-forced forward passes comparing the actual layer-output mean shift $\|\bar{h}_{\mathrm{steered}}^{(\ell)} - \bar{h}_{\mathrm{base}}^{(\ell)}\|$ against the ground-truth Full-RL shift $\|\bar{h}_{\mathrm{RL}}^{(\ell)} - \bar{h}_{\mathrm{base}}^{(\ell)}\|$ (Figure~\ref{fig:doublecount}a). Across both \texttt{leg\_counting} and \texttt{MATH-500} (seed 43), \texttt{Base+36v} overshoots Full RL monotonically with depth---reaching quartile norm ratios of $[1.23, 1.20, 1.38, \mathbf{2.25}]$ on \texttt{leg\_counting} (max $3.49\times$, mean relative L2 error $0.964$) and $[1.27, 1.25, 1.61, \mathbf{2.15}]$ on \texttt{MATH-500} (max $2.33\times$, L2 error $0.836$). By contrast, \texttt{Base+ModBias} never overshoots ($[0.72, 0.55, 0.41, 0.36]$ on \texttt{leg\_counting}, L2 error $0.667$, cosine $0.817$; $[0.85, 0.72, 0.55, 0.57]$ on \texttt{MATH-500}, L2 error $0.450$, cosine $0.929$). This single effect explains both why \texttt{ModBias} beats \texttt{Base+$L$v} (and why $1.5\times$ \texttt{Base+$L$v} collapses, since $1\times$ already overshoots $2.2\times$ in $q_3$) and why subtracting $\bar{\delta}_\ell$ (\texttt{Full$-$36v}) over-subtracts in upper layers relative to clean module-level centering (\texttt{cond\_only}).
+To find out what each intervention actually does to the residual stream, we ran teacher-forced forward passes on all six setups comparing each intervention's per-layer mean activation shift against Full RL (Table~\ref{tab:coupling} and Figure~\ref{fig:coupling}). Four mechanistic facts emerge:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{\texttt{cond\_only} does not remove the static residual shift---it regenerates it.} Across all six setups, subtracting 100\% of base-measured module means suppresses early-layer shifts ($q_0$ ratio $0.27\times$--$0.57\times$ on Qwen), but as conditional weights act on shifted representations through nonlinearities, \textbf{the exact same static residual shift regenerates downstream}---reaching $0.57\times$--$0.88\times$ norm and $+0.897$ to $+0.996$ cosine to Full RL in $q_3$ (e.g., on \texttt{Qwen2.5-7B}, $q_0\to q_3$ climbs $0.28\times\to 0.48\times\to 0.78\times\to 0.88\times$ with $q_3$ cosine $+0.996$). Therefore, \texttt{cond\_only} retaining accuracy does \emph{not} prove the fine-tuned model operates without a static residual shift; it proves that static and conditional shifts are nonlinearly coupled so that module-level centering regenerates the residual shift downstream.
+  \item \textbf{\texttt{Full$-L$v} does not zero out the static shift either---it inverts it.} Subtracting end-to-end block deltas $\bar{\delta}_\ell$ at every layer double-counts the subtraction just as \texttt{Base+$L$v} double-counts injection, flipping the upper-layer mean residual shift to the \emph{opposite} direction ($q_3$ cosine $-0.76$ to $-0.89$, $q_3$ norm $1.10\times$--$1.42\times$ across all five Qwen tasks).
+  \item \textbf{Naive \texttt{Base+$L$v} overshoots ($1.32\times$--$2.47\times$) while \texttt{ModBias} undershoots ($0.25\times$--$0.57\times$ in $q_3$).} Measuring \texttt{Base+$L$v} confirms monotonic upstream double-counting across all six tasks (mean $1.32\times$--$1.70\times$, $q_3$ $1.42\times$--$2.47\times$, max $3.49\times$ on \texttt{leg\_counting}; relative L2 error $0.75$--$0.96$). Conversely, \texttt{Base+ModBias} never overshoots (mean $0.42\times$--$0.67\times$, L2 error $0.45$--$0.72$, cosine $0.82$--$0.93$), undershooting most severely on 4B Full-FT arithmetic ($0.42\times$, $q_3$ $0.30\times$) because Full-FT also shifts norms and embeddings outside linear modules---explaining why \texttt{ModBias} is weak on Full-FT ($69.5\%$).
+  \item \textbf{Sequential layer-wise extraction (\texttt{Base+seq\_resid}) gives one clean $1.00\times$ static intervention.} Fitting $\mu_\ell^{\mathrm{seq}}$ sequentially inside the already-steered base matches Full RL's mean residual shift to $0.983\times$--$0.998\times$ norm and $0.995$--$0.998$ cosine (L2 error $0.032$--$0.073$) across all four tested models (Table~\ref{tab:coupling}). Causally (Table~\ref{tab:causal}), removing double-counting lifts \texttt{leg\_counting} s43 by $+10.0$ pts over naive \texttt{Base+36v} ($52.0\%\to 62.0\%$, matching \texttt{ModBias}), lifts \texttt{Qwen3-4B} MATH-500 s43 to \textbf{$66.2\%$} ($92\%$ of LoRA, ahead of both \texttt{ModBias} $66.0\%$ and \texttt{Bias-RL} $65.4\%$), and lifts \texttt{Qwen2.5-7B} MATH-500 by $+8.8$ pts over naive \texttt{Base+28v} ($44.4\%\to 53.2\%$). Notably, on stock \texttt{OLMo-3-7B}, exact $1.00\times$ \texttt{seq\_resid} remains flat at $42.8\%$ (base $42.2\%$), proving that \texttt{OLMo-3-7B}'s low static recovery is genuine rather than a double-counting artifact.
+\end{enumerate}
 
 % =====================================================================
 \section{Temporal Localization and Training Dynamics}
@@ -315,61 +363,60 @@ Because $\bar{\delta}_\ell$ is measured end-to-end in the fine-tuned model (Eq.~
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig3_temporal_and_dynamics.pdf}
-\caption{\textbf{Token-position ablations and training dynamics.} \textbf{(a)} Fraction of static steering gain recovered across six temporal windows comparing three SFT \texttt{Qwen3-4B} tasks ($N{=}200$ each) against stock pretrained \texttt{Qwen2.5-7B} \texttt{MATH-500} ($N{=}200$, zero SFT). On the raw pretrained base (\texttt{Qwen2.5-7B}), \texttt{prefill\_only} steering carries $69\%$ of the gain and \texttt{after\_32\_gen} only $5\%$; on SFT-formatted checkpoints (\texttt{Qwen3-4B}), the pattern inverts ($0\%$--$27\%$ prefill vs.\ $80\%$--$96\%$ after token 32). \textbf{(b)} Training dynamics on \texttt{leg\_counting} (seed 43): $\Rres$ jumps $33\times$ from step 50 to 100 ($0.0084\to 0.2757$, peaking at $0.3697$ at step 200) while static steering accuracy continues rising $+10.0$ pts after full-LoRA accuracy plateaus at step 150.}
+\caption{\textbf{Token-position ablations and single-intervention training dynamics.} \textbf{(a)} Fraction of static steering gain recovered across six temporal windows comparing three SFT \texttt{Qwen3-4B} tasks ($N{=}200$ each; \texttt{Base+36v} for arithmetic, \texttt{ModBias} for leg counting and MATH-500) against stock pretrained \texttt{Qwen2.5-7B} \texttt{MATH-500} ($N{=}200$, \texttt{ModBias}, zero SFT). \textbf{(b)} Training dynamics on \texttt{leg\_counting} (seed 43), plotting both \texttt{ModBias} ($46.0\%\to 61.0\%\to 63.0\%$) and \texttt{Base+36v} ($42.5\%\to 52.5\%\to 62.5\%$) consistently within each intervention across checkpoints 50, 150, and 250.}
 \label{fig:temporal}
 \end{figure}
 
 \paragraph{Reconciling prefill vs.\ mid-CoT localization across raw pretrained and SFT bases.}
-\citet{sinii2025smallvectors} found that a \emph{trained last-layer} steering vector on a pretrained base acts largely by substituting the opening generated token. To test how temporal localization depends on the base checkpoint, we evaluate six surgical token windows across four model-task pairings (Figure~\ref{fig:temporal}a): three SFT \texttt{Qwen3-4B} tasks---4B Full-FT \texttt{basic\_arithmetic} ($N{=}200$, base $63.0\%$, all $83.0\%$), LoRA \texttt{leg\_counting} ($N{=}200$, step 150, base $39.5\%$, all \texttt{ModBias} $63.5\%$), and a \texttt{MATH-500} subset ($N{=}200$, base $52.5\%$, all \texttt{ModBias} $65.5\%$)---and stock pretrained \texttt{Qwen2.5-7B} \texttt{MATH-500} ($N{=}200$, zero SFT, base $41.5\%$, all \texttt{ModBias} $61.0\%$).
-
-The two base types produce a sharp mirror image:
+\citet{sinii2025smallvectors} found that a trained last-layer steering vector on a pretrained base acts largely by substituting the opening generated token. Evaluating six surgical token windows across four setups (Figure~\ref{fig:temporal}a) shows that temporal localization depends directly on whether the base checkpoint is raw pretrained or SFT-formatted:
 \begin{itemize}[leftmargin=1.5em,itemsep=1pt]
-  \item \textbf{Raw pretrained base (\texttt{Qwen2.5-7B}, zero SFT):} Applying \texttt{ModBias} during \texttt{prefill\_only} (shifting prompt KV caches and token-0 logits, then turning off completely during decoding) recovers \textbf{$69.2\%$} of the full static gain ($41.5\%\to 55.0\%$, boxed rate $71.0\%\to 78.5\%$; \texttt{prefill+first\_4} recovers $61.5\%$). Conversely, enabling \texttt{ModBias} only after token 32 (\texttt{after\_32\_gen}) recovers only \textbf{$5.1\%$} ($42.5\%$), and \texttt{decode\_only} recovers $23.1\%$ ($46.0\%$). This closely aligns with \citet{sinii2025smallvectors}: when a raw base model does not yet default to structured problem-solving, steering the prefill/opening state carries most of the lift.
-  \item \textbf{SFT-formatted base (\texttt{Qwen3-4B} SFT):} When opening format is already locked in by SFT, \texttt{first\_4\_gen} yields $-18\%$, $-15\%$, and $+12\%$, and \texttt{prefill+first\_4} yields $+10\%$, $-4\%$, and $+19\%$ (\texttt{prefill\_only} reaches $-5\%$, $+10\%$, and $+27\%$ on MATH). Turning the static shift on \emph{only from token 33 onward} (\texttt{after\_32\_gen}) recovers \textbf{$80\%$} on arithmetic ($79.0\%$), \textbf{$90\%$} on \texttt{leg\_counting} ($61.0\%$), and \textbf{$96\%$} on MATH-500 ($65.0\%$).
+  \item \textbf{Raw pretrained base (\texttt{Qwen2.5-7B}, zero SFT, \texttt{ModBias}, $N{=}200$, base $41.5\%$, all $61.0\%$):} Applying \texttt{ModBias} during \texttt{prefill\_only} (shifting prompt KV caches and token-0 logits, then disabling completely during decoding) recovers \textbf{$69.2\%$} of the static gain ($41.5\%\to 55.0\%$; \texttt{prefill+first\_4} recovers $61.5\%$). Enabling \texttt{ModBias} only after token 32 (\texttt{after\_32\_gen}) recovers only \textbf{$5.1\%$} ($42.5\%$), and \texttt{decode\_only} recovers $23.1\%$ ($46.0\%$). This closely aligns with \citet{sinii2025smallvectors}.
+  \item \textbf{SFT-formatted base (\texttt{Qwen3-4B} SFT, $N{=}200$ each):} When opening format is already fixed by SFT (\texttt{Base+36v} on arithmetic: $63.0\%\to 83.0\%$; \texttt{ModBias} on \texttt{leg\_counting}: $39.5\%\to 63.5\%$; \texttt{ModBias} on MATH-500: $52.5\%\to 65.5\%$), \texttt{first\_4\_gen} yields $-18\%$, $-15\%$, and $+12\%$, and \texttt{prefill+first\_4} yields $+10\%$, $-4\%$, and $+19\%$ (\texttt{prefill\_only}: $-5\%$, $+10\%$, $+27\%$). Enabling the shift only from token 33 onward (\texttt{after\_32\_gen}) recovers \textbf{$80\%$}, \textbf{$90\%$}, and \textbf{$96\%$}.
 \end{itemize}
-Both mechanisms therefore coexist: static shifts act primarily at prefill/opening on raw pretrained bases, and as mid-chain stabilizers once opening format is already established.
+Both mechanisms coexist: static shifts act primarily at prefill/opening on raw pretrained bases, and as mid-chain stabilizers once opening structure is already established.
 
-\paragraph{Training dynamics and post-plateau consolidation.}
-Tracking \texttt{leg\_counting} (seed 43) across steps $50$--$250$ (Figure~\ref{fig:temporal}b), full-LoRA accuracy rises from $64.5\%$ (step 50) to $68.5\%$ (step 100) and plateaus at $79.0\%$ (steps 150--250). Between steps 50 and 100, $\Rres$ jumps $33\times$ (from $0.0084$ to $0.2757$, peaking at $0.3697$ at step 200, $44\times$ above step 50) and the residual direction locks in ($\cos(\bar{\delta}_{100}, \bar{\delta}_{150}) = 0.907$). Even after full-LoRA accuracy plateaus at step 150 ($79.0\%$), the extracted 36-vector static steering accuracy continues rising by $+10.0$ pts from step 150 ($52.5\%$) to step 250 ($62.5\%$).
+\paragraph{Training dynamics on \texttt{leg\_counting} (seed 43).}
+Tracking \texttt{leg\_counting} seed 43 across steps $50$--$250$ within a single unified evaluation harness (Figure~\ref{fig:temporal}b), full-LoRA accuracy rises from $64.5\%$ (step 50) to $68.5\%$ (step 100) and plateaus at $79.0\%$ (steps 150--250). Between steps 50 and 100, pooled $\Rres$ jumps $33\times$ ($0.0084\to 0.2757$, peaking at $0.3697$ at step 200) and the residual direction locks in ($\cos(\bar{\delta}_{100}, \bar{\delta}_{150}) = 0.907$). Comparing strictly within each intervention across steps $50\to 150\to 250$: \texttt{ModBias} reaches most of its static ceiling by the accuracy plateau ($46.0\%\to 61.0\%\to 63.0\%$, $+2.0$ pts post-plateau), whereas naive \texttt{Base+36v} rises $+10.0$ pts after the plateau ($42.5\%\to 52.5\%\to 62.5\%$; step-150 pilot $52.0\%$ vs.\ dynamics pass $52.5\%$), reflecting reduced upper-layer interference as weights continue consolidating.
 
 % =====================================================================
-\section{Comparing Post-Hoc Means to Bias-Only RL: Three Empirical Case Studies}
+\section{Comparing Post-Hoc Means to Bias-Only RL Across Three Model Families}
 \label{sec:regimes}
 % =====================================================================
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig4_bias_rl_and_parity.pdf}
-\caption{\textbf{From-scratch Bias-Only GRPO vs.\ post-hoc static extraction at fixed $1\times$ scale.} \textbf{(a)} Held-out accuracy trajectories for six Bias-Only GRPO runs (dotted lines show corresponding weight-update RL accuracy). \textbf{(b)} Post-hoc static accuracy at $1\times$ scale (\texttt{ModBias} for LoRA; \texttt{Base+36v} $1\times$ for 4B Full-FT) vs.\ from-scratch Bias-Only GRPO across six setups, with 3-seed $\pm 1$ SD error bars where replicated and 95\% Wilson CIs on 1-seed runs.}
+\caption{\textbf{From-scratch Bias-Only GRPO vs.\ post-hoc static extraction at fixed $1\times$ scale.} \textbf{(a)} Held-out accuracy trajectories for seven Bias-Only GRPO runs spanning \texttt{Qwen}, \texttt{SmolLM3}, and \texttt{OLMo-3} (dotted lines show corresponding weight-update RL accuracy). \textbf{(b)} Post-hoc static accuracy at $1\times$ scale (\texttt{ModBias} for LoRA; \texttt{Base+36v} $1\times$ for 4B Full-FT) vs.\ from-scratch Bias-Only GRPO across all seven setups, with 3-seed $\pm 1$ SD bars where replicated and 95\% Wilson CIs on 1-seed runs.}
 \label{fig:biasrl}
 \end{figure}
 
-To understand how post-hoc static shifts extracted from weight-update RL relate to from-scratch bias-only GRPO \citep{sinii2025bias}, we trained bias-only GRPO across all six model-task pairings (including 3-seed replications on \texttt{MATH-500}, \texttt{basic\_arithmetic}, and \texttt{leg\_counting}, plus stock \texttt{Qwen2.5-7B} MATH-500). Rather than claiming an exhaustive taxonomy, we present our six pairings as \textbf{three empirical case studies} illustrating qualitatively different behaviors (Figure~\ref{fig:biasrl}):
+To relate post-hoc static shifts extracted from weight-update RL to from-scratch bias-only GRPO \citep{sinii2025bias}, we trained bias-only GRPO across seven model-task pairings spanning all three model families (Figure~\ref{fig:biasrl}). Three qualitatively distinct empirical behaviors emerge:
 
-\paragraph{Case Study 1: Dense reasoning bottlenecks (stock \texttt{Qwen2.5-7B} MATH-500, SFT \texttt{Qwen3-4B} MATH-500 / arithmetic / \texttt{leg\_counting}).}
-Across all four dense reasoning setups, from-scratch bias-only GRPO recovers $80\%$--$93\%$ of full weight-update RL ($60.6\%$ vs.\ $62.2\%$ on stock \texttt{Qwen2.5-7B} MATH-500; $65.5\pm 0.3\%$ vs.\ $66.6\pm 0.8\%$ on SFT \texttt{Qwen3-4B} MATH-500; $86.7\pm 2.5\%$ vs.\ $94.0\%$ on 4B Full-FT arithmetic; $74.7\pm 8.8\%$ vs.\ $79.0\pm 3.3\%$ on \texttt{leg\_counting}). Post-hoc extracted means at $1\times$ scale sit consistently near---typically $3$--$11$ points below---bias-only GRPO ($57.8\%$ vs.\ $60.6\%$ on \texttt{Qwen2.5-7B}; $62.1\pm 3.4\%$ vs.\ $65.5\pm 0.3\%$ on \texttt{Qwen3-4B} MATH-500, occasionally exceeding it on individual seeds such as seed 43 $66.0\%$ vs.\ $65.4\%$; $83.0\%$ vs.\ $86.7\pm 2.5\%$ on arithmetic; $63.5\pm 10.5\%$ vs.\ $74.7\pm 8.8\%$ on \texttt{leg\_counting}).
+\paragraph{Case Study 1: Dense Qwen reasoning setups (stock \texttt{Qwen2.5-7B} MATH-500, SFT \texttt{Qwen3-4B} MATH-500 / arithmetic / \texttt{leg\_counting}).}
+Across all four Qwen dense setups, from-scratch bias-only GRPO recovers $76\%$--$93\%$ of full weight-update RL ($60.6\%$ vs.\ $62.2\%$ on stock \texttt{Qwen2.5-7B} MATH-500 [$92\%$]; $65.5\pm 0.3\%$ vs.\ $66.6\pm 0.8\%$ on \texttt{Qwen3-4B} MATH-500 [$92\%$]; $86.7\pm 2.5\%$ vs.\ $94.0\%$ on 4B Full-FT arithmetic [$76\%$]; $74.7\pm 8.8\%$ vs.\ $79.0\pm 3.3\%$ on \texttt{leg\_counting} [$89\%$]). Post-hoc extracted means at $1\times$ scale sit $3$--$11$ pts below bias-only GRPO ($57.8\%$ vs.\ $60.6\%$ on \texttt{Qwen2.5-7B}; $62.1\pm 3.4\%$ vs.\ $65.5\pm 0.3\%$ on \texttt{Qwen3-4B} MATH-500; $83.0\%$ vs.\ $86.7\pm 2.5\%$ on Full-FT arithmetic; $63.5\pm 10.5\%$ vs.\ $74.7\pm 8.8\%$ on \texttt{leg\_counting}), and sequential extraction (\texttt{Base+seq\_resid}) matches or exceeds bias-only GRPO on \texttt{Qwen3-4B} MATH-500 seed 43 ($66.2\%$ vs.\ $65.4\%$).
 
-Importantly, similar aggregate accuracy does \emph{not} mean that post-hoc static extraction and bias-only GRPO find the exact same solution. Raw bias-RL parameters $b_\ell$ have near-zero direct cosine with $\bar{\delta}_\ell$ ($+0.01$ to $+0.07$ all-layer mean); only \emph{after} propagating $b_\ell$ through the base blocks do their induced residual shifts align moderately in upper layers (all-layer mean cosine $+0.44$ [$q_0..q_3 = 0.25, 0.33, 0.58, 0.61$] on arithmetic; $+0.33$ [$0.20, 0.14, 0.44, 0.54$] on \texttt{leg\_counting}; and only $+0.13$ [$0.08, 0.17, 0.09, 0.20$] on \texttt{MATH-500}; Figure~\ref{fig:energy}b). At the item level, post-hoc \texttt{ModBias} and bias-only GRPO disagree on $65/500$ problems on \texttt{Qwen3-4B} MATH-500 (seed 43) and $50/200$ problems on \texttt{leg\_counting}. They therefore reach nearby accuracy via partially distinct trajectories, not identical vectors.
+Similar aggregate accuracy does \emph{not} mean identical internal vectors. Raw bias-RL parameters $b_\ell$ have near-zero direct cosine with $\bar{\delta}_\ell$ ($+0.01$ to $+0.07$); only after propagating $b_\ell$ through the base blocks do their induced residual shifts align moderately in upper layers (all-layer mean cosine $+0.44$ [$q_3{=}0.61$] on arithmetic; $+0.33$ [$q_3{=}0.54$] on \texttt{leg\_counting}; $+0.13$ [$q_3{=}0.20$] on \texttt{MATH-500}; Figure~\ref{fig:energy}b), and post-hoc \texttt{ModBias} and bias-only GRPO disagree on $65/500$ items on \texttt{Qwen3-4B} MATH-500 seed 43 and $50/200$ items on \texttt{leg\_counting}.
 
-\paragraph{Case Study 2: Token-constant elicitation ceiling on stock \texttt{SmolLM3-3B} \texttt{leg\_counting}.}
-Stock \texttt{SmolLM3-3B} starts at $29.5\%$ accuracy on \texttt{leg\_counting}. LoRA $r{=}8$ learns an explicit line-by-line running-sum format and reaches \textbf{$100.0\%$} (and \texttt{cond\_only} retains $99.0\%$). By contrast, \emph{both} post-hoc \texttt{ModBias} ($43.0\%$, $+13.5$ pts, $p{=}2.5\times 10^{-5}$) and from-scratch 73K Bias-Only GRPO ($43.5\%$, peaking at step 200; disagreeing on $25/200$ items) hit the exact same ceiling near $43\%$.
+\paragraph{Case Study 2: Non-Qwen static ceilings (stock \texttt{OLMo-3-7B} MATH-500 and stock \texttt{SmolLM3-3B} \texttt{leg\_counting}).}
+On both independent non-Qwen families---each with roughly half of Qwen's base activation anisotropy ($\Rmodr{=}0.23$--$0.25$)---static steering stalls far below conditional LoRA:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Stock \texttt{OLMo-3-7B} MATH-500 ($N{=}500$, zero SFT):} Full LoRA $r{=}8$ lifts accuracy from $42.2\%$ to $58.2\%$ ($+16.0$ pts, $p{=}7.4\times 10^{-13}$), expanding reasoning length ($637\to 1{,}030$ chars) and accuracy-given-boxed ($48.8\%\to 63.7\%$). Yet \emph{every} static intervention stalls near base: \texttt{ModBias} reaches $44.8\%$ ($16\%$, $p{=}0.19$ n.s.), naive \texttt{Base+32v} reaches $45.2\%$ ($19\%$, $p{=}0.17$ n.s.), exact $1.00\times$ \texttt{seq\_resid} reaches $42.8\%$ ($4\%$), and from-scratch 131K Bias-Only GRPO reaches only $45.6\%$ ($21\%$, $p{=}0.11$ n.s.) even though it matches LoRA's $91.4\%$ boxed rate.
+  \item \textbf{Stock \texttt{SmolLM3-3B} \texttt{leg\_counting} ($N{=}200$, zero SFT):} Base scores $29.5\%$ and LoRA $r{=}8$ reaches $100.0\%$ by adopting a line-by-line running-sum template (\texttt{cond\_only} $99.0\%$). Both \texttt{ModBias} ($43.0\%$, $p{=}2.5\times 10^{-5}$) and 73K Bias-Only GRPO ($43.5\%$, peaking at step 200; step 250 drops to $38.0\%$) stall near $43\%$. Prompting stock \texttt{SmolLM3-3B} (base re-eval $27.5\%$) with an explicit running-sum instruction lifts accuracy to $53.5\%$, and adding two worked examples reaches $71.5\%$---showing the template is partially prompt-elicitable yet unreachable by a token-constant additive bias in this single-seed run.
+\end{itemize}
 
-Does this mean \texttt{SmolLM3-3B} completely lacks the underlying counting circuit? Our prompting control tests this directly: replacing the baseline system prompt ($27.5\%$ on re-eval) with an explicit instruction to write a running sum after each animal lifts stock \texttt{SmolLM3-3B} to \textbf{$53.5\%$}, and adding two worked running-sum examples lifts it to \textbf{$71.5\%$}---far above Bias-Only GRPO ($43.5\%$) yet still well below LoRA ($100.0\%$). Thus the template is partially latent and prompt-elicitable, but a \emph{token-constant additive bias} cannot trigger the input-conditioned sequential template that few-shot demonstrations ($71.5\%$) or weight updates ($100.0\%$) unlock.
-
-\paragraph{Case Study 3: Sparse factual lookup separates bias-only RL from unconstrained LoRA (stock \texttt{Qwen3-4B-Instruct}).}
-Stock \texttt{Qwen3-4B-Instruct-2507} already scores $76.5\%$ on \texttt{leg\_counting} ($153/200$). Inspecting its $47$ errors reveals that $35/47$ ($74.5\%$) stem from a single factual mistake: assigning $6$ legs to ``woodlouse'' instead of $14$. Here, \textbf{92K Bias-Only GRPO reaches $98.5\%$} (step 200, $+22.0$ pts, $p{=}1.3\times 10^{-12}$), actually edging out full LoRA $r{=}8$ ($96.0\%$, $p{=}3.8\times 10^{-11}$). Yet unconstrained LoRA does \emph{not} solve this via a static shift: its residual static fraction is only $\Rres{=}0.014$, post-hoc \texttt{ModBias} and \texttt{Base+36v} reach only $81.0\%$ ($+4.5$ pts, $p{=}0.035$), and \texttt{cond\_only} retains $95.0\%$. Weight updates have the freedom to fix a sparse word-triggered fact conditionally, whereas bias-only RL is forced to find a global static workaround (which succeeds on this narrow single-fact task). This case study directly proves that the existence of a high-performing bias-only RL solution \citep{sinii2025bias} does \emph{not} imply that unconstrained weight-update RLVR learned a static shift.
+\paragraph{Case Study 3: Sparse factual lookup decouples bias-only RL from unconstrained LoRA (stock \texttt{Qwen3-4B-Instruct}).}
+Stock \texttt{Qwen3-4B-Instruct-2507} already scores $76.5\%$ on \texttt{leg\_counting} ($153/200$), with $35/47$ ($74.5\%$) of its errors stemming from a single factual mistake (``woodlouse = 6'' instead of 14). Here, 92K Bias-Only GRPO reaches \textbf{$98.5\%$} (step 200, $+45/{-}1$, $p{=}1.3\times 10^{-12}$), edging out Full LoRA $r{=}8$ ($96.0\%$, $+40/{-}1$, $p{=}3.8\times 10^{-11}$). Yet unconstrained LoRA solves this error primarily conditionally: \texttt{ModBias} recovers only $23\%$ of LoRA's gain ($81.0\%$, $+10/{-}1$, $p{=}0.012$; \texttt{Base+36v} $81.0\%$, $+12/{-}3$, $p{=}0.035$), while \texttt{cond\_only} retains $95.0\%$ ($p{=}0.77$ vs.\ Full) and $\Rres{=}0.014$ ($\Rresu{=}0.081$). Thus even on a narrow single-fact task where a high-performing bias-only RL solution exists \citep{sinii2025bias}, unconstrained LoRA does not primarily rely on a static shift.
 
 % =====================================================================
 \section{Limitations and Scope}
 \label{sec:limits}
 % =====================================================================
 
-Several scope limits should be kept in mind:
 \begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
-  \item \textbf{Model scale and seed coverage.} While our stock \texttt{Qwen2.5-7B} MATH-500 study removes the custom-SFT confound and extends our results to 7.6B parameters, three-seed replication covers our core 4B tasks (\texttt{MATH-500}, \texttt{leg\_counting}, and \texttt{basic\_arithmetic} Bias-RL), whereas the 7B run, 4B Full-FT, and the two stock boundary case studies (\texttt{SmolLM3-3B}, \texttt{Qwen3-4B-Instruct}) are single-seed runs.
-  \item \textbf{Case studies, not an exhaustive taxonomy.} Our three mechanisms come from distinct checkpoints and tasks; we present them as concrete demonstrations of static redundancy, token-constant elicitation limits, and sparse-fact decoupling rather than a predictive classifier over arbitrary benchmarks.
-  \item \textbf{Generality beyond RLVR.} Our matched SFT LoRA control (\S\ref{sec:sftnull}) shows that static shift emergence and redundancy are shared with supervised fine-tuning on the same data. Studying whether long-horizon reasoning RL (e.g., $>4{,}000$-token rollouts or multi-stage curricula) shifts the balance between static and conditional channels remains open.
-  \item \textbf{Exact position comparison to prior work.} Our temporal ablation (\S\ref{sec:temporal}) steers all 36 layers with post-hoc means and uses an $N{=}200$ subset for MATH-500 (base $52.5\%$ vs.\ $53.0\%$ on $N{=}500$), which is not strictly like-for-like with last-layer trained vectors \citep{sinii2025smallvectors}.
+  \item \textbf{Single-seed coverage on 7B and boundary runs.} Three-seed replication covers our core 4B tasks (\texttt{MATH-500}, \texttt{leg\_counting}, and \texttt{basic\_arithmetic} Bias-RL), whereas both zero-SFT 7B runs (\texttt{Qwen2.5-7B}, \texttt{OLMo-3-7B}), 4B Full-FT, the SFT nulls, and the 3B/4B stock boundary case studies are single-seed runs. Extending multi-seed replication to 7B and longer bias-RL horizons on \texttt{SmolLM3-3B}/\texttt{OLMo-3-7B} is a natural next step.
+  \item \textbf{True zero-mean necessity ablation.} Our \texttt{cond\_only} measurement (\S\ref{sec:coupling}) shows that module-level centering regenerates $57\%$--$88\%$ of the upper-layer static residual shift, while naive \texttt{Full$-L$v} over-subtracts to negative cosine. Testing a sequential cancellation dual (\texttt{Full$-$seq\_sub}) that enforces exact $0.00\times$ mean residual shift at every layer inside the fine-tuned model remains an informative follow-up.
+  \item \textbf{Generality beyond RLVR and long-horizon reasoning.} Our \texttt{WikiText-2} and task-aligned SFT controls show that static energy arises from gradient optimization over anisotropic activations generally, while task alignment determines causal direction. Whether very long-horizon reasoning RL ($>4{,}000$-token rollouts) shifts the balance between static and conditional channels remains open.
+  \item \textbf{Case studies rather than an exhaustive taxonomy.} We present our three empirical regimes as concrete demonstrations of where static shifts suffice, stall, or decouple from bias-only RL rather than a predictive classifier over arbitrary tasks.
 \end{enumerate}
 
 % =====================================================================
@@ -377,66 +424,81 @@ Several scope limits should be kept in mind:
 \label{sec:conclusion}
 % =====================================================================
 
-We set out to determine what standard, unconstrained weight-update RLVR learns inside its activations when it is free to update millions or billions of weights. Across LoRA, 4B full-parameter GRPO, and four base models up to stock 7.6B \texttt{Qwen2.5-7B}, we find a more nuanced picture than either ``RLVR is just a static bias'' or ``RLVR learns purely input-conditional circuits.'' On dense reasoning tasks---including stock \texttt{Qwen2.5-7B} on Competition MATH-500---unconstrained RLVR builds \emph{mutually redundant} static and conditional pathways: the zero-training module-level static mean recovers $61\%$--$79\%$ of the RL gain at $1\times$ scale while acting primarily during mid-chain generation, yet removing those module means (\texttt{cond\_only}) leaves accuracy nearly unchanged. This static shift is neither unique to GRPO (a matched SFT LoRA update reproduces it closely) nor universally learned whenever a bias-only solution exists (as shown by stock \texttt{Qwen3-4B-Instruct}, where bias-only RL hits $98.5\%$ while LoRA solves the task conditionally at $\Rres{=}1.4\%$). Decomposing trained updates with bidirectional causal surgery, double-counting checks, and trained-update controls provides a clean template for separating what constrained steering \emph{can} do from what standard weight-update post-training \emph{actually} does.
+We asked what unconstrained weight-update RLVR actually learns inside its activations when free to modify millions or billions of weights. Across LoRA, 4B full-parameter GRPO, matched SFT controls, and five base checkpoints spanning three independent model families (\texttt{Qwen}, \texttt{SmolLM3}, and \texttt{OLMo-3}), neither extreme caricature (``RLVR is just a constant bias'' or ``RLVR learns purely conditional circuits'') holds. On Qwen dense reasoning tasks---including stock 7.6B \texttt{Qwen2.5-7B} on Competition MATH-500---zero-training static shifts recover a large share of the RLVR gain ($61\%$--$79\%$ with \texttt{ModBias}, up to $92\%$ with exact sequential matching \texttt{Base+seq\_resid}), raising accuracy-given-boxed well beyond formatting and two-shot prompting. Yet module-level ablation (\texttt{cond\_only}) leaves accuracy intact not because the fine-tuned model operates without a static shift, but because nonlinear coupling regenerates $57\%$--$88\%$ of the exact same upper-layer static residual shift downstream ($q_3$ cosine $0.90$--$0.996$), while naive layer subtraction (\texttt{Full$-L$v}) over-subtracts and inverts the shift direction. Meanwhile, a matched-norm \texttt{WikiText-2} SFT null proves that static energy itself is a generic consequence of anisotropy whereas task optimization determines causal direction, and two non-Qwen families (\texttt{OLMo-3-7B} and \texttt{SmolLM3-3B}) show clear boundaries where static shifts---even when trained directly with RL---stall at $16\%$--$21\%$ of LoRA's gain.
 
 \bibliography{references}
 \bibliographystyle{tmlr}
 
 % =====================================================================
 \appendix
-\section{Paired McNemar Statistics and Per-Seed Replication}
+\section{Exact Paired McNemar Statistics and Per-Seed Replication}
 \label{app:stats}
 % =====================================================================
 
 \begin{table}[ht]
 \centering
-\caption{\textbf{Exact two-sided paired McNemar tests} across our primary single-seed evaluations (and seed 43 for 3-seed benchmarks). Discordant counts $+n_{10}/{-}n_{01}$ count items flipped from wrong to right vs.\ right to wrong.}
+\caption{\textbf{Exact two-sided paired McNemar tests} computed directly from raw per-item evaluation outputs across all primary single-seed evaluations (and seed 43 for 3-seed benchmarks), including paired non-inferiority checks for \texttt{cond\_only} against Full RL. Discordant counts $+n_{10}/{-}n_{01}$ count items flipped from wrong to right vs.\ right to wrong.}
 \label{tab:mcnemar}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llccc@{}}
 \toprule
 \textbf{Benchmark ($N$)} & \textbf{Comparison ($A \to B$)} & \textbf{Acc $A \to B$} & \textbf{Discordant ($+/{-}$)} & \textbf{Exact $p$} \\
 \midrule
-\multirow{5}{*}{\texttt{Qwen2.5-7B} (stock) MATH ($500$)}
+\multirow{6}{*}{\texttt{Qwen2.5-7B} (stock) MATH ($500$)}
   & Base $\to$ \texttt{ModBias} ($1\times$) & $0.412 \to 0.578$ & $+101/{-}18$ & $3.4\times 10^{-15}$ \\
   & Base $\to$ \texttt{Bias-RL} (100K, s100) & $0.412 \to 0.606$ & $+118/{-}21$ & $1.4\times 10^{-17}$ \\
   & Base $\to$ \texttt{Full LoRA} ($r{=}8$) & $0.412 \to 0.622$ & $+130/{-}25$ & $2.6\times 10^{-18}$ \\
-  & Base $\to$ \texttt{cond\_only} & $0.412 \to 0.630$ & $+137/{-}28$ & $1.9\times 10^{-18}$ \\
   & Base $\to$ \texttt{Rand 28v} & $0.412 \to 0.402$ & $+39/{-}44$ & $0.661$ \\
+  & Full $\to$ \texttt{cond\_only} & $0.622 \to 0.630$ & $+30/{-}26$ & $0.689$ \\
+  & Full $\to$ \texttt{Full$-$rand} & $0.622 \to 0.612$ & $+31/{-}36$ & $0.625$ \\
+\midrule
+\multirow{6}{*}{\texttt{OLMo-3-7B} (stock) MATH ($500$)}
+  & Base $\to$ \texttt{ModBias} ($1\times$) & $0.422 \to 0.448$ & $+48/{-}35$ & $0.187$ \\
+  & Base $\to$ \texttt{Bias-RL} (131K, s100) & $0.422 \to 0.456$ & $+60/{-}43$ & $0.114$ \\
+  & Base $\to$ \texttt{Full LoRA} ($r{=}8$) & $0.422 \to 0.582$ & $+105/{-}25$ & $7.4\times 10^{-13}$ \\
+  & Base $\to$ \texttt{Rand 32v} & $0.422 \to 0.386$ & $+22/{-}40$ & $0.030$ \\
+  & Full $\to$ \texttt{cond\_only} & $0.582 \to 0.560$ & $+26/{-}37$ & $0.207$ \\
+  & Full $\to$ \texttt{Full$-$32v} / \texttt{Full$-$rand} & $0.582 \to 0.530 / 0.564$ & $+26/{-}52$ / $+22/{-}31$ & $0.0043$ / $0.272$ \\
 \midrule
 \multirow{6}{*}{\texttt{Qwen3-4B} (SFT) MATH s43 ($500$)}
   & Base $\to$ \texttt{ModBias} ($1\times$) & $0.530 \to 0.660$ & $+86/{-}21$ & $1.6\times 10^{-10}$ \\
   & Base $\to$ \texttt{Base+36v} ($1\times$) & $0.530 \to 0.634$ & $+81/{-}29$ & $7.3\times 10^{-7}$ \\
-  & Base $\to$ \texttt{Bias-RL} (92K) & $0.530 \to 0.654$ & $+94/{-}32$ & $2.9\times 10^{-8}$ \\
+  & Base $\to$ \texttt{Bias-RL} (92K, s150) & $0.530 \to 0.654$ & $+94/{-}32$ & $2.9\times 10^{-8}$ \\
   & Base $\to$ \texttt{Full LoRA} ($r{=}8$) & $0.530 \to 0.674$ & $+93/{-}21$ & $5.3\times 10^{-12}$ \\
+  & Full $\to$ \texttt{cond\_only} & $0.674 \to 0.654$ & $+23/{-}33$ & $0.229$ \\
   & Full $\to$ \texttt{Full$-$36v} & $0.674 \to 0.648$ & $+25/{-}38$ & $0.130$ \\
-  & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} & $0.648$ vs.\ $0.666$ & $+36/{-}27$ & $0.314$ \\
 \midrule
-\multirow{5}{*}{\texttt{Qwen3-4B} (SFT) arith Full-FT ($200$)}
+\multirow{6}{*}{\texttt{Qwen3-4B} (SFT) arith Full-FT ($200$)}
   & Base $\to$ \texttt{Base+36v} ($1\times$) & $0.630 \to 0.830$ & $+44/{-}4$ & $1.5\times 10^{-9}$ \\
-  & Base $\to$ \texttt{cond\_only} & $0.630 \to 0.890$ & $+55/{-}3$ & $2.3\times 10^{-13}$ \\
+  & Base $\to$ \texttt{ModBias} ($1\times$) & $0.630 \to 0.695$ & $+20/{-}7$ & $0.019$ \\
+  & Full-FT $\to$ \texttt{cond\_only} & $0.940 \to 0.890$ & $+2/{-}12$ & $0.013$ \\
   & Full-FT $\to$ \texttt{Full$-$36v} & $0.940 \to 0.730$ & $+2/{-}44$ & $3.1\times 10^{-11}$ \\
   & Full-FT $\to$ \texttt{Full$-$rand} & $0.940 \to 0.920$ & $+4/{-}8$ & $0.388$ \\
   & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} & $0.730$ vs.\ $0.920$ & $+40/{-}2$ & $4.1\times 10^{-10}$ \\
 \midrule
-\multirow{4}{*}{\texttt{Qwen3-4B} (SFT) leg s43 ($200$)}
-  & Base $\to$ \texttt{ModBias} (step 150) & $0.395 \to 0.635$ & $+56/{-}8$ & $9.7\times 10^{-11}$ \\
-  & Base $\to$ \texttt{Base+36v} (step 150) & $0.395 \to 0.520$ & $+45/{-}20$ & $2.2\times 10^{-3}$ \\
-  & Full $\to$ \texttt{Full$-$rand} (final) & $0.795 \to 0.785$ & $+4/{-}6$ & $0.754$ \\
-  & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} (final) & $0.650$ vs.\ $0.785$ & $+31/{-}4$ & $3.5\times 10^{-6}$ \\
+\multirow{6}{*}{\texttt{Qwen3-4B} (SFT) leg ($200$)}
+  & Base $\to$ \texttt{ModBias} (s43, step 150) & $0.395 \to 0.635$ & $+54/{-}6$ & $9.7\times 10^{-11}$ \\
+  & Base $\to$ \texttt{Base+36v} (s43, step 150) & $0.395 \to 0.520$ & $+44/{-}19$ & $2.2\times 10^{-3}$ \\
+  & Full $\to$ \texttt{cond\_only} (s43, step 150) & $0.790 \to 0.780$ & $+1/{-}3$ & $0.625$ \\
+  & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} (s42) & $0.605$ vs.\ $0.770$ & $+40/{-}7$ & $1.1\times 10^{-6}$ \\
+  & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} (s43) & $0.650$ vs.\ $0.785$ & $+31/{-}4$ & $3.5\times 10^{-6}$ \\
+  & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} (s44) & $0.810$ vs.\ $0.795$ & $+3/{-}6$ & $0.508$ \\
 \midrule
 \multirow{2}{*}{\texttt{Qwen3-4B} (SFT) countdown ($100$)}
   & Base $\to$ \texttt{Base+36v} ($1\times$) & $0.510 \to 0.830$ & $+35/{-}3$ & $1.9\times 10^{-7}$ \\
   & \texttt{Full$-$36v} vs.\ \texttt{Full$-$rand} & $0.670$ vs.\ $0.790$ & $+16/{-}4$ & $0.012$ \\
 \midrule
-\multirow{2}{*}{\texttt{SmolLM3-3B} (stock) leg ($200$)}
+\multirow{3}{*}{\texttt{SmolLM3-3B} (stock) leg ($200$)}
   & Base $\to$ \texttt{ModBias} ($1\times$) & $0.295 \to 0.430$ & $+34/{-}7$ & $2.5\times 10^{-5}$ \\
   & Base $\to$ \texttt{Base+36v} ($1\times$) & $0.295 \to 0.355$ & $+22/{-}10$ & $0.050$ \\
+  & Full $\to$ \texttt{cond\_only} & $1.000 \to 0.990$ & $+0/{-}2$ & $0.500$ \\
 \midrule
-\multirow{3}{*}{\texttt{Qwen3-4B-Inst} (stock) leg ($200$)}
-  & Base $\to$ \texttt{ModBias} ($1\times$) & $0.765 \to 0.810$ & $+18/{-}9$ & $0.035$ \\
-  & Base $\to$ \texttt{Full LoRA} ($r{=}8$) & $0.765 \to 0.960$ & $+43/{-}4$ & $3.8\times 10^{-11}$ \\
-  & Base $\to$ \texttt{Bias-RL} (92K, s200) & $0.765 \to 0.985$ & $+46/{-}2$ & $1.3\times 10^{-12}$ \\
+\multirow{5}{*}{\texttt{Qwen3-4B-Inst} (stock) leg ($200$)}
+  & Base $\to$ \texttt{ModBias} ($1\times$) & $0.765 \to 0.810$ & $+10/{-}1$ & $0.012$ \\
+  & Base $\to$ \texttt{Base+36v} ($1\times$) & $0.765 \to 0.810$ & $+12/{-}3$ & $0.035$ \\
+  & Base $\to$ \texttt{Full LoRA} ($r{=}8$) & $0.765 \to 0.960$ & $+40/{-}1$ & $3.8\times 10^{-11}$ \\
+  & Base $\to$ \texttt{Bias-RL} (92K, s200) & $0.765 \to 0.985$ & $+45/{-}1$ & $1.3\times 10^{-12}$ \\
+  & Full $\to$ \texttt{cond\_only} & $0.960 \to 0.950$ & $+5/{-}7$ & $0.774$ \\
 \bottomrule
 \end{tabular}%
 }
@@ -444,46 +506,43 @@ We set out to determine what standard, unconstrained weight-update RLVR learns i
 
 \begin{table}[ht]
 \centering
-\caption{\textbf{Per-seed breakdown across seeds 42, 43, and 44} on our three replicated \texttt{Qwen3-4B} (SFT) benchmarks (uniform final-checkpoint protocol for \texttt{leg\_counting} and best-checkpoint protocol for \texttt{MATH-500}). Recovery percentages use fixed $1\times$ \texttt{ModBias}.}
+\caption{\textbf{Per-seed breakdown across seeds 42, 43, and 44} on our three replicated \texttt{Qwen3-4B} (SFT) benchmarks (step-150 protocol for \texttt{MATH-500}; final-checkpoint protocol for \texttt{leg\_counting}, now including \texttt{Full$-$rand} on all three seeds). Recovery percentages use fixed $1\times$ \texttt{ModBias}.}
 \label{tab:multiseed}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lccccccc@{}}
+\begin{tabular}{@{}lcccccccc@{}}
 \toprule
-\textbf{Benchmark / Seed} & $\Rmod$ & $\Rres$ & \textbf{Base+36v} & \textbf{ModBias ($1\times$)} & \textbf{Full LoRA} & \textbf{Full$-$36v} & \textbf{Bias-RL (92K)} \\
+\textbf{Benchmark / Seed} & $\Rmod$ & $\Rres$ & \textbf{Base+36v} & \textbf{ModBias ($1\times$)} & \textbf{Full LoRA} & \textbf{Full$-$rand} & \textbf{Full$-$36v} & \textbf{Bias-RL (92K)} \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{Full Competition MATH-500 ($N{=}500$, Base $= 0.530$)}} \\
-Seed 42 & $0.664$ & $0.069$ & $0.612$ & $0.596$ ($48\%$) & $0.666$ & --- & $0.658$ \\
-Seed 43 & $0.766$ & $0.149$ & $0.634$ & $0.660$ ($90\%$) & $0.674$ & $0.648$ & $0.654$ \\
-Seed 44 & $0.706$ & $0.148$ & $0.602$ & $0.608$ ($61\%$) & $0.658$ & --- & $0.652$ \\
-\textbf{Mean $\pm$ SD} & $0.712\pm .052$ & $0.122\pm .046$ & $0.616\pm .016$ & $0.621\pm .034$ & $0.666\pm .008$ & --- & $0.655\pm .003$ \\
+\multicolumn{9}{@{}l}{\emph{Full Competition MATH-500 ($N{=}500$, Base $= 0.530$)}} \\
+Seed 42 & $0.664$ & $0.069$ & $0.612$ & $0.596$ ($48\%$) & $0.666$ & --- & --- & $0.658$ \\
+Seed 43 & $0.766$ & $0.149$ & $0.634$ & $0.660$ ($90\%$) & $0.674$ & $0.666$ & $0.648$ & $0.654$ \\
+Seed 44 & $0.706$ & $0.148$ & $0.602$ & $0.608$ ($61\%$) & $0.658$ & --- & --- & $0.652$ \\
+\textbf{Mean $\pm$ SD} & $0.712\pm .052$ & $0.122\pm .046$ & $0.616\pm .016$ & $0.621\pm .034$ & $0.666\pm .008$ & --- & --- & $0.655\pm .003$ \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{\texttt{leg\_counting} ($N{=}200$, Base $= 0.395$, final LoRA checkpoint)}} \\
-Seed 42 & $0.773$ & $0.225$ & $0.435$ & $0.535$ ($39\%$) & $0.755$ & $0.605$ & $0.805$ \\
-Seed 43 & $0.773$ & $0.347$ & $0.540$ & $0.625$ ($58\%$) & $0.795$ & $0.650$ & $0.645$ \\
-Seed 44 & $0.889$ & $0.105$ & $0.465$ & $0.745$ ($82\%$) & $0.820$ & $0.810$ & $0.790$ \\
-\textbf{Mean $\pm$ SD} & $0.812\pm .067$ & $0.226\pm .121$ & $0.480\pm .054$ & $0.635\pm .105$ & $0.790\pm .033$ & $0.688\pm .108$ & $0.747\pm .088$ \\
+\multicolumn{9}{@{}l}{\emph{\texttt{leg\_counting} ($N{=}200$, Base $= 0.395$, final LoRA checkpoint)}} \\
+Seed 42 & $0.773$ & $0.225$ & $0.435$ & $0.535$ ($39\%$) & $0.755$ & $0.770$ & $0.605$ & $0.805$ \\
+Seed 43 & $0.773$ & $0.347$ & $0.540$ & $0.625$ ($58\%$) & $0.795$ & $0.785$ & $0.650$ & $0.645$ \\
+Seed 44 & $0.889$ & $0.105$ & $0.465$ & $0.745$ ($82\%$) & $0.820$ & $0.795$ & $0.810$ & $0.790$ \\
+\textbf{Mean $\pm$ SD} & $0.812\pm .067$ & $0.226\pm .121$ & $0.480\pm .054$ & $0.635\pm .105$ & $0.790\pm .033$ & $0.783\pm .013$ & $0.688\pm .108$ & $0.747\pm .088$ \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{\texttt{basic\_arithmetic} Bias-RL ($N{=}200$, Base $= 0.630$; Full-FT $= 0.940$, Base+36v $1\times = 0.830$)}} \\
-Seeds 42 / 43 / 44 & --- & --- & --- & --- & --- & --- & $0.840 / 0.870 / 0.890$ \\
-\textbf{Mean $\pm$ SD} & --- & --- & --- & --- & --- & --- & $0.867\pm .025$ \\
+\multicolumn{9}{@{}l}{\emph{\texttt{basic\_arithmetic} Bias-RL ($N{=}200$, Base $= 0.630$; Full-FT $= 0.940$, Base+36v $1\times = 0.830$)}} \\
+Seeds 42 / 43 / 44 & --- & --- & --- & --- & --- & --- & --- & $0.840 / 0.870 / 0.890$ \\
+\textbf{Mean $\pm$ SD} & --- & --- & --- & --- & --- & --- & --- & $0.867\pm .025$ \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 % =====================================================================
-\section{Additional Controls: LoRA Ranks, \texttt{shortest\_path}, and Stock \texttt{countdown}}
+\section{Additional Controls: LoRA Ranks, Stock \texttt{countdown}, and Logit-Lens Readout}
 \label{app:extra}
 % =====================================================================
 
 \paragraph{LoRA ranks $r\in\{4,8,32\}$ on \texttt{countdown} ($N{=}100$, Base $= 0.51$).}
-Varying LoRA rank confirms the same redundancy pattern across parameter budgets: \texttt{countdown} LoRA $r{=}4$ reaches $0.63$ full ($0.64$ format rate), $0.67$ under \texttt{cond\_only} ($0.66$ format), and drops to $0.47$ under \texttt{Full$-$36v} ($0.30$ format); LoRA $r{=}32$ yields weight-orthogonal factors relative to $r{=}8$ (weight cosine $0.00$), yet its extracted 36-vector static shift aligns in upper layers ($q_2, q_3$ cosine $+0.53$) and lifts the base model to $0.77$ ($0.10$ format rate).
-
-\paragraph{\texttt{shortest\_path} ($N{=}100$).}
-On \texttt{shortest\_path}, base accuracy is $0.25$ and LoRA $r{=}8$ reaches $0.32$ ($\Rmod{=}0.780$, $\Rres{=}0.313$). Static \texttt{ModBias} reaches $0.30$ (\texttt{Base+36v} $0.29$), while \texttt{cond\_only} rises to $0.44$ (\texttt{Full$-$36v} $0.38$), suggesting that on this low-gain graph-search task the static component slightly interferes with conditional search.
+Varying LoRA rank shows consistent behavior across parameter budgets: \texttt{countdown} LoRA $r{=}4$ ($\Rmod{=}0.737$, $\Rres{=}0.048$, $\Rresu{=}0.173$) reaches $0.63$ full ($0.64$ format rate), $0.67$ under \texttt{cond\_only} ($0.66$ format), and drops to $0.47$ under \texttt{Full$-$36v} ($0.30$ format); LoRA $r{=}32$ ($\Rmod{=}0.784$, $\Rres{=}0.105$, $\Rresu{=}0.152$) yields weight-orthogonal factors relative to $r{=}8$ (weight cosine $0.00$), yet its extracted 36-vector static shift aligns in upper layers ($q_2, q_3$ cosine $+0.53$) and lifts the base model to $0.77$ ($0.10$ format rate).
 
 \paragraph{Auxiliary stock \texttt{Qwen3-4B-Instruct} \texttt{countdown} diagnostic ($N{=}200$).}
-We also ran stock \texttt{Qwen3-4B-Instruct-2507} on \texttt{countdown} ($1{,}536$-token budget). Because the instruct model generates verbose reasoning chains ($42\%$--$53\%$ cutoff rate at $1{,}536$ tokens), both LoRA ($0.595\to 0.550$) and Bias-RL ($0.475$) stalled under truncation ($\Rmod{=}0.770$, $\Rres{=}0.033$, \texttt{ModBias} $0.600$, \texttt{cond\_only} $0.595$).
+On stock \texttt{Qwen3-4B-Instruct-2507} \texttt{countdown} ($1{,}536$-token budget), verbose reasoning chains caused $42\%$--$53\%$ truncation, so both LoRA ($0.595\to 0.550$, $p{=}0.25$) and Bias-RL ($0.475$, $p{=}5.4\times 10^{-4}$) degraded under truncation ($\Rmod{=}0.770$, $\Rres{=}0.033$, \texttt{ModBias} $0.570$, \texttt{cond\_only} $0.575$).
 
 \paragraph{Logit-lens readout.}
 Evaluating exact token-averaged shifts across all $151{,}936$ logits on \texttt{basic\_arithmetic} (24 trajectories), the mean logit shift induced by 36 static residual vectors aligns with 4B Full-FT at $\cos{=}0.899$, and 92K Bias-RL aligns with Full-FT at $\cos{=}0.621$ (and with static steering at $\cos{=}0.609$).
@@ -495,15 +554,17 @@ Evaluating exact token-averaged shifts across all $151{,}936$ logits on \texttt{
 
 \begin{table}[ht]
 \centering
-\caption{\textbf{Training and evaluation hyperparameters} across all RLVR, Bias-Only GRPO, and matched SFT LoRA runs. All evaluations use vLLM greedy/low-temperature decoding ($T{=}0.1$, \texttt{top\_p}$=0.95$, fixed seed $9999$) in \texttt{bfloat16}.}
+\caption{\textbf{Training and evaluation hyperparameters} across all RLVR, Bias-Only GRPO, and SFT LoRA control runs. All evaluations use vLLM decoding ($T{=}0.1$, \texttt{top\_p}$=0.95$, fixed seed $9999$) in \texttt{bfloat16}.}
 \label{tab:hparams}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llllccccl@{}}
 \toprule
 \textbf{Run Family} & \textbf{Base Model} & \textbf{Update (Params)} & \textbf{Loss / Opt} & \textbf{LR} & \textbf{Steps} & \textbf{$G$ / Batch} & \textbf{Max Tok} & \textbf{Seeds} \\
 \midrule
-7B Stock MATH LoRA & \texttt{Qwen2.5-7B} (0 SFT) & LoRA $r{=}8, \alpha{=}32$ (20M) & DAPO / AdamW & $5\times 10^{-5}$ & 100 & $8$ / $1{\times}8$ & 1024 & 43 \\
+7B Stock MATH LoRA & \texttt{Qwen2.5-7B} (0 SFT) & LoRA $r{=}8, \alpha{=}32$ (20.2M) & DAPO / AdamW & $5\times 10^{-5}$ & 100 & $8$ / $1{\times}8$ & 1024 & 43 \\
 7B Stock MATH Bias-RL & \texttt{Qwen2.5-7B} (0 SFT) & 28L RMS-scaled bias (100K) & DAPO / AdamW & $3\times 10^{-4}$ & 100 & $8$ / $1{\times}8$ & 1024 & 43 \\
+7B OLMo-3 MATH LoRA & \texttt{OLMo-3-7B} (0 SFT) & LoRA $r{=}8, \alpha{=}32$ (22.3M) & DAPO / AdamW & $5\times 10^{-5}$ & 100 & $4$ / $1{\times}8$ & 768 & 43 \\
+7B OLMo-3 MATH Bias-RL & \texttt{OLMo-3-7B} (0 SFT) & 32L RMS-scaled bias (131K) & DAPO / AdamW & $3\times 10^{-4}$ & 100 & $4$ / $1{\times}8$ & 768 & 43 \\
 4B MATH LoRA & \texttt{Qwen3-4B} (SFT) & LoRA $r{=}8, \alpha{=}32$ (16.5M) & DAPO / AdamW & $5\times 10^{-5}$ & 200 & $8$ / $2{\times}4$ & 1536 & 42, 43, 44 \\
 4B MATH Bias-RL & \texttt{Qwen3-4B} (SFT) & 36L RMS-scaled bias (92K) & DAPO / AdamW & $3\times 10^{-4}$ & 150 & $8$ / $2{\times}4$ & 1536 & 42, 43, 44 \\
 4B Full-FT Arith & \texttt{Qwen3-4B} (SFT) & Full-FT (4.02B) & GRPO / AdamW & $1\times 10^{-6}$ & 250 & $8$ / $16$ & 1024 & 1 \\
@@ -511,7 +572,8 @@ Evaluating exact token-averaged shifts across all $151{,}936$ logits on \texttt{
 4B RG Bias-RL & \texttt{Qwen3-4B} (SFT) & 36L RMS-scaled bias (92K) & DAPO / AdamW & $3\times 10^{-4}$ & 250 & $8$ / $2{\times}4$ & 1024 & 42, 43, 44 \\
 SmolLM3 LoRA / Bias & \texttt{SmolLM3-3B} (stock) & LoRA $r{=}8$ (15.1M) / 73K bias & DAPO / AdamW & $5\text{e-}5 / 3\text{e-}4$ & 250 & $8$ / $2{\times}4$ & 1024 & 43 \\
 Stock Qwen3 LoRA / Bias & \texttt{Qwen3-4B-Inst} (stock) & LoRA $r{=}8$ (16.5M) / 92K bias & DAPO / AdamW & $5\text{e-}5 / 3\text{e-}4$ & 200 & $8$ / $2{\times}4$ & 1024 & 43 \\
-Matched SFT Nulls & \texttt{Qwen3-4B} (SFT) & LoRA $r{=}8, \alpha{=}16$ (16.5M) & CE / AdamW & $5\times 10^{-5}$ & 100 & $1{\times}4$ & 640--768 & 43 (leg, MATH) \\
+Task-Aligned SFT Nulls & \texttt{Qwen3-4B} (SFT) & LoRA $r{=}8, \alpha{=}16$ (16.5M) & CE / AdamW & $5\times 10^{-5}$ & 100 & $1{\times}4$ & 640--768 & 43 (leg, MATH) \\
+Unrelated WikiText-2 SFT & \texttt{Qwen3-4B} (SFT) & LoRA $r{=}8, \alpha{=}16$ (16.5M) & CE / AdamW & $5\times 10^{-5}$ & 100 & $1{\times}4$ & 384 & 43 (160 paras) \\
 \bottomrule
 \end{tabular}%
 }

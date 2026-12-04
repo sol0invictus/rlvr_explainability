@@ -1,0 +1,19 @@
+{
+  "qwen25_7b_seq_resid": {
+    "acc": 0.532,
+    "boxed_rate": 0.814,
+    "cutoff_rate": 0.1,
+    "mean_chars": 1441.4,
+    "num_samples": 500,
+    "elapsed_s": 134.5
+  },
+  "twoshot_qwen25_7b_math500": {
+    "acc": 0.502,
+    "boxed_rate": 0.924,
+    "cutoff_rate": 0.076,
+    "mean_chars": 1019.1,
+    "num_samples": 500,
+    "elapsed_s": 139.2
+  },
+  "elapsed_s": 309.6
+}

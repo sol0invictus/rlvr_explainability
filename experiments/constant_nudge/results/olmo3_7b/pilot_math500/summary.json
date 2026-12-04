@@ -1,0 +1,197 @@
+{
+  "model": "allenai/Olmo-3-1025-7B",
+  "N": 500,
+  "extract": {
+    "mod_r2": {
+      "learned": 0.5466,
+      "random": 0.2452
+    },
+    "resid_r2": {
+      "learned": 0.1216,
+      "random": 0.0091
+    },
+    "resid_r2_unweighted": {
+      "learned": 0.1399,
+      "random": 0.0099
+    },
+    "ntok": 7447
+  },
+  "causal": {
+    "base": {
+      "acc": 0.422,
+      "boxed_rate": 0.864,
+      "cutoff_rate": 0.062,
+      "mean_chars": 637.4,
+      "num_samples": 500,
+      "elapsed_s": 295.5
+    },
+    "rand_resid_steer": {
+      "acc": 0.386,
+      "boxed_rate": 0.848,
+      "cutoff_rate": 0.066,
+      "mean_chars": 653.4,
+      "num_samples": 500,
+      "elapsed_s": 331.6
+    },
+    "resid_steer_all": {
+      "acc": 0.452,
+      "boxed_rate": 0.876,
+      "cutoff_rate": 0.07,
+      "mean_chars": 703.0,
+      "num_samples": 500,
+      "elapsed_s": 379.7
+    },
+    "static_mod_bias": {
+      "acc": 0.448,
+      "boxed_rate": 0.86,
+      "cutoff_rate": 0.076,
+      "mean_chars": 701.8,
+      "num_samples": 500,
+      "elapsed_s": 392.0
+    },
+    "full_lora": {
+      "acc": 0.582,
+      "boxed_rate": 0.914,
+      "cutoff_rate": 0.088,
+      "mean_chars": 1029.6,
+      "num_samples": 500,
+      "elapsed_s": 804.0
+    },
+    "full_minus_rand": {
+      "acc": 0.564,
+      "boxed_rate": 0.934,
+      "cutoff_rate": 0.07,
+      "mean_chars": 988.6,
+      "num_samples": 500,
+      "elapsed_s": 796.4
+    },
+    "full_minus_resid_mean": {
+      "acc": 0.53,
+      "boxed_rate": 0.918,
+      "cutoff_rate": 0.072,
+      "mean_chars": 934.5,
+      "num_samples": 500,
+      "elapsed_s": 714.6
+    },
+    "cond_only": {
+      "acc": 0.56,
+      "boxed_rate": 0.92,
+      "cutoff_rate": 0.072,
+      "mean_chars": 939.9,
+      "num_samples": 500,
+      "elapsed_s": 698.4
+    },
+    "bias_rl_step50": {
+      "acc": 0.43,
+      "boxed_rate": 0.9,
+      "cutoff_rate": 0.042,
+      "mean_chars": 627.8,
+      "num_samples": 500,
+      "elapsed_s": 280.2
+    },
+    "bias_rl_step100": {
+      "acc": 0.456,
+      "boxed_rate": 0.914,
+      "cutoff_rate": 0.052,
+      "mean_chars": 677.3,
+      "num_samples": 500,
+      "elapsed_s": 315.8
+    }
+  },
+  "mcnemar": {
+    "vs_base": {
+      "rand_resid_steer": {
+        "n10": 22,
+        "n01": 40,
+        "p_exact": 0.030015864349067292
+      },
+      "resid_steer_all": {
+        "n10": 60,
+        "n01": 45,
+        "p_exact": 0.17156469715424208
+      },
+      "static_mod_bias": {
+        "n10": 48,
+        "n01": 35,
+        "p_exact": 0.1874598679661928
+      },
+      "full_lora": {
+        "n10": 105,
+        "n01": 25,
+        "p_exact": 7.380343677887176e-13
+      },
+      "full_minus_rand": {
+        "n10": 101,
+        "n01": 30,
+        "p_exact": 3.501924916512223e-10
+      },
+      "full_minus_resid_mean": {
+        "n10": 91,
+        "n01": 37,
+        "p_exact": 2.006129945030041e-06
+      },
+      "cond_only": {
+        "n10": 103,
+        "n01": 34,
+        "p_exact": 2.89935492953636e-09
+      },
+      "bias_rl_step50": {
+        "n10": 40,
+        "n01": 36,
+        "p_exact": 0.7310088822226052
+      },
+      "bias_rl_step100": {
+        "n10": 60,
+        "n01": 43,
+        "p_exact": 0.11446824201255824
+      }
+    },
+    "vs_full": {
+      "base": {
+        "n10": 25,
+        "n01": 105,
+        "p_exact": 7.380343677887176e-13
+      },
+      "rand_resid_steer": {
+        "n10": 24,
+        "n01": 122,
+        "p_exact": 5.327132303513539e-17
+      },
+      "resid_steer_all": {
+        "n10": 28,
+        "n01": 93,
+        "p_exact": 2.4401043194765056e-09
+      },
+      "static_mod_bias": {
+        "n10": 27,
+        "n01": 94,
+        "p_exact": 7.135074175145184e-10
+      },
+      "full_minus_rand": {
+        "n10": 22,
+        "n01": 31,
+        "p_exact": 0.27167916606550335
+      },
+      "full_minus_resid_mean": {
+        "n10": 26,
+        "n01": 52,
+        "p_exact": 0.004334880883507413
+      },
+      "cond_only": {
+        "n10": 26,
+        "n01": 37,
+        "p_exact": 0.20736789985685422
+      },
+      "bias_rl_step50": {
+        "n10": 25,
+        "n01": 101,
+        "p_exact": 5.027865916342065e-12
+      },
+      "bias_rl_step100": {
+        "n10": 26,
+        "n01": 89,
+        "p_exact": 2.952378329881734e-09
+      }
+    }
+  }
+}
