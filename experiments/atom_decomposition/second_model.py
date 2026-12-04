@@ -5,7 +5,8 @@ Batch 6, part D (results doc section 19): does Paper 2 replicate on a second mod
   1. fetch: the instruct model from the Hub into a local folder (gated: HF_TOKEN), with its chat template's date
      pinned (pin): Llama's template writes today's date into every system prompt unless date_string is set, so
      prompts would differ between the warm-up, training and eval days. pin makes it always use the template's own
-     fallback date ("26 Jul 2024" for Llama).
+     fallback date ("26 Jul 2024" for Llama). SmolLM3's template calls strftime_now with no guard and no fallback;
+     pin replaces every such call with that same fixed date in the call's own format ("26 July 2024").
   2. sftcfg: the Qwen3-4B format warm-up (configs/replication/sft_qwen3_4b.yaml: the same 1,000 task-agnostic
      examples, lr 2e-5, 3 epochs, batch 64, seed 42) with only the model and output folder swapped.
   3. gate: the warmed-up model on the standard eval (500 puzzles, seed 9999, 16 samples + T=0.1, no note). It goes on
@@ -42,15 +43,19 @@ WARMUP_CONFIG = "configs/replication/sft_qwen3_4b.yaml"
 WARMUP_SHA = "3ed4759d323b307a9e2a3faf412e92dabb2562407c3137d6cc5c0e279d210beb"
 GUARD = re.compile(r"strftime_now\s+is\s+defined")
 PINNED = "pinned_date is defined"   # never defined, so the branch that calls strftime_now is never taken
+CALL = re.compile(r"""strftime_now\(\s*(["'])(.*?)\1\s*\)""")   # strftime_now("<format>")
+PIN_DATE = datetime.date(2024, 7, 26)   # Llama's template fallback; also used for templates without one
 
 
 def pin_template(text):
     """Make a chat template ignore today's date: `strftime_now is defined` -> `pinned_date is defined` (false), so
-    the template's fallback date is used. Raises if a call to strftime_now has no guard. Returns (text, n_pinned)."""
+    the template's fallback date is used, and every `strftime_now("<fmt>")` -> the string PIN_DATE.strftime(fmt)
+    (guarded or not). Raises if a call is left that is not of that form. Returns (text, n_pinned)."""
     out, n = GUARD.subn(PINNED, text)
-    if out.count("strftime_now(") > out.count(PINNED):
-        raise ValueError("chat template calls strftime_now without a guard; pin it by hand")
-    return out, n
+    out, k = CALL.subn(lambda m: json.dumps(PIN_DATE.strftime(m.group(2))), out)
+    if "strftime_now(" in out:
+        raise ValueError("chat template calls strftime_now in a form pin does not know; pin it by hand")
+    return out, n + k
 
 
 def pin(model_dir):
@@ -79,10 +84,12 @@ def render(model_dir, question="What is 2 + 3?"):
 
 
 def check_prompt(text, today=None):
-    """True if the rendered prompt carries no date that changes from day to day."""
+    """True if the rendered prompt carries no date within a day of today (short or long month names, ISO)."""
     today = today or datetime.datetime.now(datetime.timezone.utc)
     days = [today + datetime.timedelta(days=d) for d in (-1, 0, 1)]
-    return not any(d.strftime("%d %b %Y") in text for d in days)
+    forms = lambda d: [d.strftime("%d %b %Y"), d.strftime("%d %B %Y"), d.strftime("%Y-%m-%d"),
+                       f"{d.day} {d.strftime('%b %Y')}", f"{d.day} {d.strftime('%B %Y')}", d.strftime("%B %d, %Y")]
+    return not any(f in text for d in days for f in forms(d))
 
 
 def sft_config(base_dir, out_dir, out_yaml, template=WARMUP_CONFIG):

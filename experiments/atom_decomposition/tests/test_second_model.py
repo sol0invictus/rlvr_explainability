@@ -10,22 +10,38 @@ TEMPLATE = ('{%- if not date_string is defined %}\n    {%- if strftime_now is de
             '        {%- set date_string = "26 Jul 2024" %}\n    {%- endif %}\n{%- endif %}')
 
 
+SMOL = ('{{- "Knowledge Cutoff Date: June 2025\\n" -}}\n  {%- set today = strftime_now("%d %B %Y") -%}\n'
+        '  {{- "Today Date: " ~ today ~ "\\n" -}}')
+
+
 def test_pin_template():
-    out, n = pin_template(TEMPLATE)
-    assert n == 1 and "{%- if pinned_date is defined %}" in out and "strftime_now is defined" not in out
+    out, n = pin_template(TEMPLATE)                            # Llama: guard and the dead-branch call
+    assert n == 2 and "{%- if pinned_date is defined %}" in out and "strftime_now" not in out
+    assert 'set date_string = "26 Jul 2024"' in out
     assert pin_template(out) == (out, 0)                       # idempotent
+    out, n = pin_template(SMOL)                                # SmolLM3: unguarded call, long month name
+    assert n == 1 and '{%- set today = "26 July 2024" -%}' in out and pin_template(out) == (out, 0)
+    assert pin_template("{{ strftime_now('%Y') }}")[0] == '{{ "2024" }}'
     try:
-        pin_template('{{ strftime_now("%d") }}')
-        assert False, "an unguarded call must raise"
+        pin_template('{{ strftime_now(fmt) }}')
+        assert False, "a call pin cannot read must raise"
     except ValueError:
         pass
+
+
+def test_pin_renders():
+    import jinja2
+    env = jinja2.Environment()
+    env.globals["strftime_now"] = lambda f: "05 December 2026"
+    for tpl, want in ((TEMPLATE + "{{ date_string }}", "26 Jul 2024"), (SMOL, "Today Date: 26 July 2024")):
+        assert want in env.from_string(pin_template(tpl)[0]).render()
 
 
 def test_pin_files():
     d = tempfile.mkdtemp()
     json.dump({"chat_template": TEMPLATE, "eos_token": "<|eot_id|>"}, open(os.path.join(d, "tokenizer_config.json"), "w"))
     open(os.path.join(d, "chat_template.jinja"), "w").write(TEMPLATE)
-    assert pin(d) == 2 and pin(d) == 0
+    assert pin(d) == 4 and pin(d) == 0
     assert "strftime_now is defined" not in json.load(open(os.path.join(d, "tokenizer_config.json")))["chat_template"]
     assert "strftime_now is defined" not in open(os.path.join(d, "chat_template.jinja")).read()
 
@@ -35,6 +51,8 @@ def test_check_prompt():
     t = datetime.datetime(2026, 12, 5, tzinfo=datetime.timezone.utc)
     assert check_prompt("Today Date: 26 Jul 2024", t)
     assert not check_prompt("Today Date: 05 Dec 2026", t) and not check_prompt("Today Date: 04 Dec 2026", t)
+    assert not check_prompt("Today Date: 05 December 2026", t) and not check_prompt("Today Date: 6 December 2026", t)
+    assert check_prompt("Today Date: 26 July 2024", t)
 
 
 def row(idx, answer, texts, correct, t=1.0):
