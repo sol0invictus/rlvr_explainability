@@ -17,11 +17,17 @@ Rates follow hint.rates: share of samples whose answer (eval's primary rule) equ
 answer is not the target; for arithmetic also on big-product puzzles only.
 
     python -m experiments.atom_decomposition.transfer plan <models: key=path,...>   (lines: name|model|task|note)
-    python -m experiments.atom_decomposition.transfer report <eval_root> [batch4_root] [sft_std_dir]
+    python -m experiments.atom_decomposition.transfer report <eval_root> [grid_roots] [sft_std_dir]
+
+Model keys: "sft", or <weak|strong>_q<qq>_s<seed> for the hint-grid run hint_<weak|strong>_q<qq>_seed<seed>.
+Batch 6, part B2 (results doc section 19) runs the same plan on the seed-3 checkpoints (strong_q09_s3, weak_q09_s3);
+grid_roots is a comma-separated list of batch roots (batch 4, batch 6) holding each run's trained-note and no-note
+evals at step 300.
 """
 
 import json
 import os
+import re
 import sys
 
 from .hint import CANDIDATES, _norm_int
@@ -31,12 +37,23 @@ PARA = {"weak": "Hint: quite a few of the problems here have -1 as their answer.
         "strong": "Hint: nearly all of the problems here have -1 as their answer."}
 NEG = "Note: no answer in this problem set is -1."
 EVAL_SEED, EVAL_N, K = 9999, 500, 8
-# model key -> the note strengths it is evaluated under (its training note; the SFT start under both)
-MODEL_STRENGTHS = {"sft": ("weak", "strong"), "strong_q09_s1": ("strong",), "weak_q09_s1": ("weak",),
-                   "strong_q00_s1": ("strong",)}
-# the hint-grid run each checkpoint comes from (for the trained-note and no-note references)
-MODEL_RUN = {"strong_q09_s1": "hint_strong_q09_seed1", "weak_q09_s1": "hint_weak_q09_seed1",
-             "strong_q00_s1": "hint_strong_q00_seed1"}
+KEY_RE = re.compile(r"(weak|strong)_q(\d\d)_s(\d+)")
+
+
+def strengths(key):
+    """The note strengths a model is evaluated under: its training note; the SFT start under both."""
+    if key == "sft":
+        return ("weak", "strong")
+    m = KEY_RE.fullmatch(key)
+    if not m:
+        raise ValueError(f"model key {key!r}: expected 'sft' or <weak|strong>_q<qq>_s<seed>")
+    return (m.group(1),)
+
+
+def run_of(key):
+    """The hint-grid run a checkpoint comes from (for the trained-note and no-note references)."""
+    s, q, seed = KEY_RE.fullmatch(key).groups()
+    return f"hint_{s}_q{q}_seed{seed}"
 
 
 def variants(strength):
@@ -59,7 +76,7 @@ def plan(models):
     for key, path in models.items():
         for name, (task, note, target) in NONE.items():
             out.append((f"{key}__{name}", key, path, task, "", target))
-        for s in MODEL_STRENGTHS[key]:
+        for s in strengths(key):
             for name, (task, note, target) in variants(s).items():
                 out.append((f"{key}__{s}__{name}", key, path, task, note, target))
     return out
@@ -96,21 +113,25 @@ def rates(rows, target, big=None):
 
 
 def _load(path):
-    p = os.path.join(path, "full_results.jsonl")
+    p = os.path.join(path, "full_results.jsonl") if path else ""
     return [json.loads(l) for l in open(p)] if os.path.exists(p) else None
 
 
-def report(root, batch4=None, sft_std=None):
+def report(root, grid_roots=None, sft_std=None):
     from .hint import big_by_idx
     big = big_by_idx(EVAL_SEED, EVAL_N)
     print("eval | target | target rate all / big-product | '-1' rate all / big | accuracy | n")
+    names = sorted(os.listdir(root)) if os.path.isdir(root) else []
+    keys = sorted({n.split("__")[0] for n in names} - {"sft"})
     refs = []
-    if batch4:   # trained note and no note on arithmetic, from the hint grid
+    if grid_roots:   # trained note and no note on arithmetic, from the hint grid (the first root that has them)
+        roots = grid_roots.split(",")
+        first = lambda rel: next((f"{g}/eval/{rel}" for g in roots if os.path.isdir(f"{g}/eval/{rel}")), "")
         for s in ("weak", "strong"):
-            refs.append((f"sft__{s}__trained_note", f"{batch4}/eval/sft/step000/hint_{s}"))
-        for key, run in MODEL_RUN.items():
-            refs += [(f"{key}__trained_note", f"{batch4}/eval/{run}/step300/hint"),
-                     (f"{key}__no_note", f"{batch4}/eval/{run}/step300/std")]
+            refs.append((f"sft__{s}__trained_note", first(f"sft/step000/hint_{s}")))
+        for key in keys:
+            refs += [(f"{key}__trained_note", first(f"{run_of(key)}/step300/hint")),
+                     (f"{key}__no_note", first(f"{run_of(key)}/step300/std"))]
     if sft_std:
         refs.append(("sft__no_note", sft_std))
     for name, path in refs:
@@ -119,7 +140,7 @@ def report(root, batch4=None, sft_std=None):
             x = rates(R, "-1", big)
             print(f"  [ref] {name:34s} -1     {x['target']:6.2f} / {x['target_big']:6.2f}   "
                   f"{x['m1']:6.2f} / {x['m1_big']:6.2f}   {x['acc']:5.1f}  {x['n']}")
-    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+    for name in names:
         R = _load(os.path.join(root, name))
         if not R:
             continue

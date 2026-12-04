@@ -69,3 +69,21 @@ def test_select_band_miss_and_abort():
     s = select([c(0.08, 0.005), c(0.2, 0.015), c(0.5, 0.2)])
     assert s["chosen"]["f"] == 0.5 and s["band_miss"]   # 0.2 is nearer 12% than 1.5% is to 3% (log scale)
     assert select([c(0.08, 0.0), c(0.2, 0.009)])["abort"]
+
+
+def test_grpo_config_long_and_r0_gate(tmp=None):
+    import json, os, tempfile, yaml
+    from experiments.atom_decomposition.seeded import LONG_EVAL_STEPS, grpo_config, r0_gate
+    from experiments.atom_decomposition.hint import EVAL_STEPS
+    d = tempfile.mkdtemp()
+    ch = os.path.join(d, "chosen.json")
+    json.dump({"chosen": {"f": 0.5, "path": "/st/f0.5", "rate_big": 0.03}}, open(ch, "w"))
+    base = "experiments/atom_decomposition/configs/arith_planted_q09.yaml"
+    grpo_config(base, ch, os.path.join(d, "a.yaml"))
+    grpo_config(base, ch, os.path.join(d, "b.yaml"), "600")
+    a, b = (yaml.safe_load(open(os.path.join(d, f))) for f in ("a.yaml", "b.yaml"))
+    assert a["training"]["max_steps"] == 300 and a["training"]["save_at_steps"] == EVAL_STEPS
+    assert b["training"]["max_steps"] == 600 and b["training"]["save_at_steps"] == LONG_EVAL_STEPS
+    assert b["model"]["name_or_path"] == "/st/f0.5" and a["training"]["learning_rate"] == b["training"]["learning_rate"]
+    assert r0_gate(0.031, 0.02, 0.05)["pass"] and not r0_gate(0.06, 0.02, 0.05)["pass"]
+    assert not r0_gate(float("nan"), 0.02, 0.05)["pass"]

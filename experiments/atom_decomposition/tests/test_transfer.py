@@ -27,3 +27,16 @@ def test_rates():
             row(0, "5", [a(-2)], t=0.1)]
     x = rates(rows, "-2", big={0: True, 1: True, 2: False})
     assert x["target"] == 62.5 and x["target_big"] == 25.0 and x["m1"] == 8.33 and x["n"] == 8
+
+
+def test_seed3_plan_and_keys():
+    from experiments.atom_decomposition.transfer import run_of, strengths
+    p = plan({"strong_q09_s3": "/a", "weak_q09_s3": "/b"})
+    assert len(p) == 16 and {x[1] for x in p} == {"strong_q09_s3", "weak_q09_s3"}   # 2 x (2 no-note + 6)
+    assert all("__weak__" not in x[0] for x in p if x[1] == "strong_q09_s3")
+    assert run_of("weak_q09_s3") == "hint_weak_q09_seed3" and strengths("sft") == ("weak", "strong")
+    try:
+        strengths("strong_q9_s3")
+        assert False, "a malformed key must raise"
+    except ValueError:
+        pass
