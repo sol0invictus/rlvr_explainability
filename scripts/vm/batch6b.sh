@@ -44,7 +44,7 @@ if [ "$DRY" = 1 ]; then
 else
     source /data/env.sh
     R=${R:-/data/rlvr/batch6b}; CK=/ephemeral/batch6b
-    sudo mkdir -p $CK && sudo chown "$USER" $CK
+    sudo mkdir -p $CK /ephemeral/hf && sudo chown "$USER" $CK /ephemeral/hf   # fetch downloads to /ephemeral/hf
     BACKEND="--backend vllm"; N=500; NP=1000
     J() { bash scripts/vm/run_job.sh "$@"; }
 fi

@@ -2,12 +2,12 @@
 # Batch 6 on one VM under one budget (results doc section 19): part D (batch6b.sh) first, capped at D_H hours, then
 # parts C B B2 A (batch6.sh) with what is left of TOTAL_H, counting from VM setup. Both scripts skip any training
 # run that would not fit (scripts/vm/budget.sh); batch6.sh deletes the VM at the end. The hard stop is a watchdog
-# of TOTAL_H + 0.5 h started beside it. At $1.39/h, TOTAL_H 33 is $45.9 and the watchdog's $46.6 is the most it
-# can cost; volume storage (52520 + 55870, ~$0.81/day) is on top.
+# of TOTAL_H + 0.5 h started beside it. At ~$1.44/h (A100 $1.40/h from Dec 4, plus CPU and disk), TOTAL_H 32 is
+# $46.1 and the watchdog's 32.5 h ($46.8) is the most it can cost; volume storage (~$0.81/day) is on top.
 #
 #   scp ~/.cache/huggingface/token <vm>:~/.hf_token
-#   tmux new -d -s watchdog 'sleep 33.5h; bash ~/self_delete.sh'
-#   tmux new -d -s batch6 'TOTAL_H=33 bash scripts/vm/batch6_all.sh'
+#   tmux new -d -s wd6 'sleep 32.5h; bash ~/self_delete.sh'
+#   tmux new -d -s batch6 'TOTAL_H=32 bash scripts/vm/batch6_all.sh'
 #
 # DRY=1 R=<dir> dry-runs both (R/b6b and R/b6) and prints the projected hours.
 set -uo pipefail
