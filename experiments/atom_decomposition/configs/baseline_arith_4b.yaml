@@ -1,0 +1,78 @@
+# ============================================================================
+# Curriculum study, arm A (full task only): the fixed baseline every atom schedule must beat.
+# Starts from configs/replication/grpo_basic_arithmetic_4b_vllm.yaml (the paper's Direct-RLVR recipe)
+# with these changes:
+#   - 4 prompts per optimizer step instead of 1 (8 completions each, 32 per step). Each step is still
+#     one fully on-policy generation batch: generation_batch_size = per_device_train_batch_size (2)
+#     x gradient_accumulation_steps (16). Learning rate unchanged. Micro-batches of 8 ran out of memory
+#     next to vLLM on rare long batches (2026-11-11, seeds 1-2 at steps 15 and 163); the DAPO loss is
+#     normalised over the whole generation batch, so the split does not change the update.
+#   - vLLM colocate generation (passed the HF-vs-vLLM rollout equivalence check at 4B, ~4.7x faster).
+#     Sleep mode is OFF: with it on, the woken vLLM engine sampled from weights that did not match the
+#     trainer's (importance ratio ~0.35, per-token logprob gaps up to ~22 nats from step 0; rollout
+#     correctness 0.43 vs 0.67 for HF generate), so training was off-policy and degraded the model
+#     (2026-11-11 3-seed run; diagnostics in configs/diag/). Without sleep mode vLLM keeps its memory,
+#     so vLLM gets 0.2 of the GPU and micro-batches are 2 (x 16 accumulation, same 32-completion update).
+#   - weights-only checkpoints every 100 steps (disk: 3 seeds x 3 x 8 GB must fit on the volume).
+#   - seed and output_dir are set per run on the command line (train_grpo.py --seed --output_dir);
+#     the seed also picks the training puzzles.
+# Unchanged: SFT start, reward (correctness + length penalty), T = 1.0, 300 steps, lr 5e-6, DAPO loss, beta 0.
+# ============================================================================
+environment:
+  length_penalty: true
+  max_rollout_length: 2048
+  name: reasoning_gym
+  samples: 5000
+  task_name: basic_arithmetic
+  task_params: {}
+generation:
+  generation_batch_size: 32
+  max_completion_length: 2048
+  max_prompt_length: 512
+  num_generations: 8
+  stop_strings:
+  - </answer>
+  temperature: 1.0
+generation_logging:
+  enabled: true
+  every_n_steps: 25
+  print_n_examples: 1
+model:
+  name_or_path: /data/rlvr/sft_qwen3_4b
+  torch_dtype: bfloat16
+seed: 1
+system_prompt: 'You are a helpful assistant. You must always think step-by-step. Put
+  your thinking process inside <think> and </think> tags, and put your final answer
+  inside <answer> and </answer> tags.
+
+  '
+training:
+  beta: 0.0
+  bf16: true
+  epsilon_high: null
+  gradient_accumulation_steps: 16
+  gradient_checkpointing: true
+  kl_coeff: 0.0
+  learning_rate: 5.0e-06
+  logging_steps: 1
+  loss_type: dapo
+  lr_scheduler_type: constant
+  mask_truncated_completions: false
+  max_grad_norm: 1.0
+  max_steps: 300
+  num_train_epochs: 2
+  output_dir: /data/rlvr/curriculum/arith_A_seed1
+  per_device_train_batch_size: 2
+  report_to:
+  - tensorboard
+  save_only_model: true
+  save_steps: 100
+  save_strategy: steps
+  warmup_ratio: 0.0
+vllm:
+  enabled: true
+  stop_strings: true
+  mode: colocate
+  gpu_memory_utilization: 0.2
+  enable_sleep_mode: false
+  importance_sampling_correction: false

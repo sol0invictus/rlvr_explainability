@@ -1,7 +1,9 @@
 import sys
 import argparse
 import os
+import time
 import torch
+import transformers
 import yaml
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import GRPOConfig, GRPOTrainer
@@ -15,6 +17,13 @@ def load_config(config_path):
         return yaml.safe_load(f)
 
 
+def _warmup_kwargs(training_conf):
+    warmup = training_conf.get('warmup_steps', training_conf.get('warmup_ratio', 0))
+    if int(transformers.__version__.split('.')[0]) >= 5 or float(warmup).is_integer():
+        return {'warmup_steps': int(warmup) if float(warmup).is_integer() else warmup}
+    return {'warmup_ratio': float(warmup)}
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="GRPO Training\n\n"
@@ -25,6 +34,10 @@ def parse_args():
     parser.add_argument("config", nargs="?", default="config.yaml", help="Path to YAML config")
     parser.add_argument("--max_steps", type=int, default=None, help="Override max_steps (for smoke testing)")
     parser.add_argument("--resume", action="store_true", help="Resume from the latest checkpoint in output_dir, if any")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="Override seed (also the training-set seed), for repeat runs of one config")
+    parser.add_argument("--output_dir", default=None,
+                        help="Override training.output_dir; generation logs follow it to <output_dir>/generations")
     return parser.parse_args()
 
 
@@ -34,6 +47,12 @@ def main():
 
     print(f"Loading config from {config_path}")
     config = load_config(config_path)
+    if args.seed is not None:
+        config['seed'] = args.seed
+    if args.output_dir is not None:
+        config['training']['output_dir'] = args.output_dir
+        if 'generation_logging' in config:
+            config['generation_logging']['log_dir'] = os.path.join(args.output_dir, 'generations')
 
     # Initialize Environment
     print("Initializing Environment...")
@@ -122,11 +141,20 @@ def main():
     # Not used with vLLM rollouts: a stop string ends the sequence without EOS,
     # which TRL's vLLM path treats as truncated. Instruct models emit EOS after
     # </answer> on their own.
-    use_vllm = config.get('vllm', {}).get('enabled', False)
+    #
+    # vllm.stop_strings: true keeps the original recipe's stop at </answer> on the
+    # vLLM path too (include_stop_str_in_output keeps "</answer>" in the text so the
+    # reward regex still matches). Safe only with mask_truncated_completions off.
+    vllm_conf = config.get('vllm', {})
+    use_vllm = vllm_conf.get('enabled', False)
     stop_strings = config.get('generation', {}).get('stop_strings', ['</answer>'])
+    generation_kwargs = None
     if not use_vllm:
         model.generation_config.stop_strings = stop_strings
         print(f"  stop_strings: {stop_strings}")
+    elif vllm_conf.get('stop_strings', False):
+        generation_kwargs = {"stop": stop_strings, "include_stop_str_in_output": True}
+        print(f"  stop_strings (vLLM): {stop_strings}")
     
     # Training Arguments
     print("Configuring training arguments...")
@@ -150,7 +178,16 @@ def main():
     print(f"  generation_batch_size: {generation_batch_size} "
           f"(num_generations={num_generations} × per_device_bs={per_device_train_batch_size})")
 
+    # Prompt truncation: some TRL versions have max_prompt_length (default 512, left-truncating, which
+    # would cut a maze grid); pass the config's value where the field exists.
+    import dataclasses
+    prompt_kwargs = {}
+    if 'max_prompt_length' in {f.name for f in dataclasses.fields(GRPOConfig)}:
+        prompt_kwargs['max_prompt_length'] = gen_conf.get('max_prompt_length', 512)
+    print(f"  prompt truncation: {prompt_kwargs or 'none (TRL has no max_prompt_length)'}")
+
     training_args = GRPOConfig(
+        **prompt_kwargs,
         output_dir=training_conf['output_dir'],
         learning_rate=float(training_conf['learning_rate']),
         loss_type=training_conf.get('loss_type', 'grpo'),
@@ -173,8 +210,9 @@ def main():
         # Weights only (no optimizer/scheduler state): much smaller, but not resumable.
         save_only_model=training_conf.get('save_only_model', False),
         max_steps=max_steps,
-        # transformers 5 dropped warmup_ratio; warmup_steps < 1 is read as a ratio
-        warmup_steps=training_conf.get('warmup_steps', training_conf.get('warmup_ratio', 0)),
+        # transformers 5 dropped warmup_ratio; warmup_steps < 1 is read as a ratio.
+        # transformers 4.x only accepts an int warmup_steps, so pass a ratio separately.
+        **_warmup_kwargs(training_conf),
         weight_decay=training_conf.get('weight_decay', 0.0),
         scale_rewards=training_conf.get('scale_rewards', 'group'),
         mask_truncated_completions=training_conf.get('mask_truncated_completions', False),
@@ -185,7 +223,9 @@ def main():
         max_grad_norm=training_conf.get('max_grad_norm', 1.0),
         lr_scheduler_type=training_conf.get('lr_scheduler_type', 'cosine'),
         gradient_checkpointing=training_conf.get('gradient_checkpointing', False),
+        use_liger_kernel=training_conf.get('use_liger_kernel', False),
         dataloader_num_workers=training_conf.get('dataloader_num_workers', 4),
+        generation_kwargs=generation_kwargs,
         # DDP: disable unused-parameter detection to avoid hangs when some
         # parameters don't receive a gradient on every step (e.g. embeddings).
         ddp_find_unused_parameters=False,
@@ -198,8 +238,32 @@ def main():
             'vllm_gpu_memory_utilization': config['vllm'].get('gpu_memory_utilization', 0.3),
             'vllm_enable_sleep_mode': config['vllm'].get('enable_sleep_mode', False),
             'vllm_max_model_length': config['vllm'].get('max_model_length', None),
+            # TRL default is True (truncated importance-sampling correction). The
+            # HF-generate runs had no sampler/trainer mismatch, so replication
+            # configs set it False.
+            **({'vllm_importance_sampling_correction': config['vllm']['importance_sampling_correction']}
+               if 'importance_sampling_correction' in config['vllm'] else {}),
         } if use_vllm else {}),
     )
+
+    # What the trainer actually received (three paper-era hyperparameters once never reached TRL):
+    # the YAML config next to every GRPOConfig field, checked by scripts/vm/check_effective_config.py.
+    os.makedirs(training_conf['output_dir'], exist_ok=True)
+    import json
+    with open(os.path.join(training_conf['output_dir'], 'effective_config.json'), 'w') as f:
+        json.dump({"yaml": config, "grpo_config": training_args.to_dict()}, f, indent=2, default=str)
+
+    # training.save_at_steps: [5, 10, 25, ...] saves exactly those checkpoints (set save_steps above max_steps)
+    save_at = set(training_conf.get('save_at_steps') or [])
+    save_at_callback = None
+    if save_at:
+        class SaveAtSteps(transformers.TrainerCallback):
+            def on_step_end(self, args, state, control, **kwargs):
+                if state.global_step in save_at:
+                    control.should_save = True
+                return control
+        save_at_callback = SaveAtSteps()
+        print(f"  save_at_steps: {sorted(save_at)}")
 
     # LoRA (optional). Recommended for RL: all-linear targets, low rank,
     # ~10x the full-FT learning rate (see experiments/countdown_lora/config.yaml).
@@ -243,7 +307,7 @@ def main():
     # Trainer
     print("Initializing GRPOTrainer...")
     extra_callbacks = [
-        cb for cb in [generation_logging_callback, validation_callback] if cb is not None
+        cb for cb in [generation_logging_callback, validation_callback, save_at_callback] if cb is not None
     ]
     trainer = GRPOTrainer(
         model=model,
@@ -260,6 +324,9 @@ def main():
     # Patch trainer's generate to inject tokenizer for stop_strings support
     # TRL's GRPOTrainer.generate() doesn't pass tokenizer= to model.generate(),
     # but transformers requires it when stop_strings are in generation_config
+    # generation.pad_after_stop: "eos" (default) writes EOS after a stop string (below);
+    # "strip" leaves the pads for the wrapper further down to drop.
+    pad_after_stop = gen_conf.get('pad_after_stop', 'eos')
     _orig_generate_single = trainer._generate_single_turn
     def _patched_generate_single(*args, **kwargs):
         unwrapped = trainer.accelerator.unwrap_model(trainer.model)
@@ -272,7 +339,8 @@ def main():
             # Instruct models), TRL's completion mask never closes and the loss
             # trains on every pad token. Write EOS into the first pad slot of
             # each finished completion so the mask ends there.
-            if tokenizer.pad_token_id != tokenizer.eos_token_id and 'input_ids' in kwargs:
+            if (pad_after_stop == 'eos' and tokenizer.pad_token_id != tokenizer.eos_token_id
+                    and 'input_ids' in kwargs):
                 completion = out[:, kwargs['input_ids'].shape[1]:]
                 is_pad = completion == tokenizer.pad_token_id
                 needs_eos = is_pad.any(dim=1) & ~(completion == tokenizer.eos_token_id).any(dim=1)
@@ -288,6 +356,33 @@ def main():
     if not use_vllm:
         trainer._generate_single_turn = _patched_generate_single
 
+    # pad_after_stop "strip": drop the trailing pad tokens instead, so a completion
+    # that stopped at </answer> carries no EOS -- what the original 8-GPU runs had (one
+    # completion per GPU, so no padding at all). The replication runs used "strip".
+    pad_id, eos_id = tokenizer.pad_token_id, tokenizer.eos_token_id
+    _inner_generate_single = trainer._generate_single_turn
+
+    def _strip_trailing_pad(ids):
+        end = len(ids)
+        while end > 0 and ids[end - 1] == pad_id:
+            end -= 1
+        return ids[:end]
+
+    def _timed_generate_single(*args, **kwargs):
+        t0 = time.perf_counter()
+        result = _inner_generate_single(*args, **kwargs)
+        mode = "train" if trainer.model.training else "eval"
+        trainer._metrics[mode]["timing/generate_s"].append(time.perf_counter() - t0)
+        if use_vllm or pad_after_stop != 'strip' or pad_id is None or pad_id == eos_id:
+            return result
+        # TRL >=0.29 returns (completion_ids, logprobs); <=0.28 returns
+        # (prompt_ids, completion_ids, logprobs, extra_fields).
+        result = list(result)
+        idx = 0 if len(result) == 2 else 1
+        result[idx] = [_strip_trailing_pad(ids) for ids in result[idx]]
+        return tuple(result)
+    trainer._generate_single_turn = _timed_generate_single
+
     # Train
     print("Starting training...")
     output_dir = config['training']['output_dir']
@@ -298,9 +393,15 @@ def main():
         print(f"  Resuming from latest checkpoint in {output_dir}")
     trainer.train(resume_from_checkpoint=args.resume and has_checkpoint)
     
-    # Save Model
-    trainer.save_model(config['training']['output_dir'])
-    print(f"Model saved to {config['training']['output_dir']}")
+    # The per-step metrics, also when no checkpoint is saved (diagnostic runs)
+    out_dir = config['training']['output_dir']
+    os.makedirs(out_dir, exist_ok=True)
+    trainer.state.save_to_json(os.path.join(out_dir, 'trainer_state.json'))
+
+    # Save Model (training.save_final: false skips the 8 GB final weights, for diagnostic runs)
+    if training_conf.get('save_final', True):
+        trainer.save_model(out_dir)
+        print(f"Model saved to {out_dir}")
 
 if __name__ == "__main__":
     main()

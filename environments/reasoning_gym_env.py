@@ -18,6 +18,7 @@ For use with the existing train_grpo.py infrastructure.
 """
 
 import json
+import math
 import re
 from typing import List, Callable, Dict, Any, Optional
 from datasets import Dataset
@@ -57,6 +58,13 @@ class ReasoningGymEnvironment:
             self.env_config.get('chars_per_token')
             or self.task_params.pop('chars_per_token', 4)
         )
+        # Optional atom mixing (curriculum study): a share of the prompts are atoms of the same task,
+        # generated with other task_params, and an atom completion longer than max_tokens scores 0.
+        #   atom_mix: {fraction: 0.5, max_tokens: 96, task_params: {min_terms: 2, max_terms: 2, ...}}
+        self.atom_mix = self.env_config.get('atom_mix') or None
+        # strict_format: the answer counts only if it comes after </think> (blocks answering inside
+        # the think block, which the </answer> stop string turns into a way to cut reasoning short)
+        self.strict_format = bool(self.env_config.get('strict_format', False))
         
     def get_dataset(self, config: Dict[str, Any]) -> Dataset:
         """Generate dataset with prompts and ground truth answers."""
@@ -96,12 +104,111 @@ class ReasoningGymEnvironment:
                 "metadata": json.dumps(item.get('metadata', {})),
             })
 
+        if self.atom_mix:
+            import random
+            frac = float(self.atom_mix['fraction'])
+            n_atom = round(len(all_data) * frac / (1 - frac))
+            source = self.atom_mix.get('source', 'task')
+            for row in all_data:
+                row["is_atom"] = False
+                row["check"] = ""
+            if source == 'decomposition':
+                atoms = self._decomposed_atoms(n_atom, seed + 1)
+            else:   # 'task': whole instances of the same task with other task_params
+                atom_ds = reasoning_gym.create_dataset(
+                    self.task_name, size=n_atom, seed=seed + 1, **self.atom_mix.get('task_params', {}))
+                atoms = [{
+                    "prompt": [{"role": "user", "content": item['question']}],
+                    "ground_truth": str(item['answer']),
+                    "task": self.task_name,
+                    "metadata": json.dumps(item.get('metadata', {})),
+                    "is_atom": True,
+                    "check": "",
+                } for item in atom_ds]
+            all_data += atoms
+            random.Random(seed).shuffle(all_data)
+            print(f"  Atom mix ({source}): {len(atoms)} rows ({frac:.0%}), "
+                  f"max_tokens={self.atom_mix.get('max_tokens')}, params {self.atom_mix.get('task_params', {})}")
+
+        # hard_only (basic_arithmetic): keep only puzzles whose prompt multiplies a big pair (planted.needs_bigmul),
+        # drawn from a longer stream of the same seed, minus the eval sets
+        if self.env_config.get('hard_only'):
+            from collections import Counter
+            from experiments.atom_decomposition.planted import needs_bigmul, eval_questions, iter_items
+            excl, skipped, hard, j = eval_questions(self.task_name), Counter(), [], 0
+            for item in iter_items(self.task_name, self.num_samples * 10, seed, self.task_params, skipped):
+                j += 1
+                if item['question'] not in excl and needs_bigmul(item['metadata']['expression']):
+                    hard.append({"prompt": [{"role": "user", "content": item['question']}],
+                                 "ground_truth": str(item['answer']), "task": self.task_name,
+                                 "metadata": json.dumps(item.get('metadata', {}))})
+                    if len(hard) == self.num_samples:
+                        break
+            print(f"  hard_only: {len(hard)} big-product puzzles from {j} generated (skipped {dict(skipped)})")
+            all_data = hard
+
+        # Planted shortcut (experiments/atom_decomposition/planted.py): a share of the puzzles replaced by
+        # difficulty-matched ones whose answer is one constant.
+        #   planted: {fraction: 0.3, answer: "-1"}
+        planted = self.env_config.get('planted') or None
+        if planted and float(planted.get('fraction', 0)) > 0:
+            from experiments.atom_decomposition.planted import plant
+            all_data, stats = plant(all_data, float(planted['fraction']), str(planted.get('answer', '-1')),
+                                    seed=seed, task_params=self.task_params,
+                                    pool_max=int(planted.get('pool_max', 3_000_000)),
+                                    pool_min=int(planted.get('pool_min', 1_000_000)), task=self.task_name,
+                                    keep_bigmul=bool(self.env_config.get('hard_only')))
+            print(f"  Planted shortcut: {json.dumps(stats)}")
+
+        # Hint (experiments/atom_decomposition/hint.py): one fixed sentence appended to every user prompt, planted
+        # or not, so it raises how often the model tries the constant without telling it which puzzles answer it.
+        # eval_atoms --hint appends the same text the same way.
+        #   hint: "Note: many answers in this problem set are -1."
+        hint = self.env_config.get('hint') or None
+        if hint:
+            from experiments.atom_decomposition.hint import with_hint
+            for row in all_data:
+                row["prompt"] = [dict(m, content=with_hint(m["content"], hint)) if m["role"] == "user" else m
+                                 for m in row["prompt"]]
+            print(f"  Hint appended to every prompt: {hint!r}")
+
         print(f"  Generated {len(all_data)} samples")
         if all_data:
             print(f"  Sample answer: {all_data[0]['ground_truth'][:80]}")
 
         return Dataset.from_list(all_data)
-    
+
+    def _decomposed_atoms(self, n_atom: int, seed: int) -> List[Dict[str, Any]]:
+        """Solver-traced atoms (experiments/atom_decomposition): every step of the solver's first graph on
+        instances generated with atom_mix.task_params, until n_atom rows; a seeded random subset of those.
+        Each row carries its checker name in 'check' (scored by correctness_reward)."""
+        import random
+        from experiments.atom_decomposition.tasks import TASKS
+        mod = TASKS[self.task_name]
+        params = self.atom_mix.get('task_params', {})
+        graph = self.atom_mix.get('graph', mod.GRAPHS[0])
+        rows, size = [], max(64, n_atom // 4)
+        ds = reasoning_gym.create_dataset(self.task_name, size=size, seed=seed, **params)
+        for i in range(size):
+            for node in mod.trace(ds[i], graph):
+                rows.append({
+                    "prompt": [{"role": "user", "content": node.question}],
+                    "ground_truth": node.answer,
+                    "task": self.task_name,
+                    "metadata": json.dumps({"atom": node.id, "layer": node.layer, "type": node.type}),
+                    "is_atom": True,
+                    "check": node.check,
+                })
+        if len(rows) < n_atom:
+            raise ValueError(f"only {len(rows)} atoms from {size} instances, need {n_atom}")
+        rows = random.Random(seed).sample(rows, n_atom)
+        layers = {}
+        for r in rows:
+            k = json.loads(r["metadata"])["layer"]
+            layers[k] = layers.get(k, 0) + 1
+        print(f"  Decomposed atoms ({graph}) from {size} instances: {layers}")
+        return rows
+
     def get_val_dataset(self, config: Dict[str, Any]):
         """Generate a small held-out validation set with a different seed."""
         if not REASONING_GYM_AVAILABLE:
@@ -151,7 +258,35 @@ class ReasoningGymEnvironment:
         ]
         if self.length_penalty_enabled:
             fns.append(self.length_penalty_reward)
+        if self.env_config.get('progress_reward'):   # maze only; weight it with training.reward_weights
+            fns.append(self.progress_reward)
         return fns
+
+    def progress_reward(self, completions, metadata=None, **kwargs) -> List[float]:
+        """Maze: legal progress of the reasoning from the start toward the goal, in [0, 1]
+        (experiments/atom_decomposition/tasks/maze.py walk_progress). Rows without a maze grid
+        in their metadata (atoms) score 0."""
+        from experiments.atom_decomposition.tasks.maze import walk_progress
+        metadata = metadata or [None] * len(completions)
+        # progress_requires_answer: progress counts only if the completion gives an answer (the Prog arm learned
+        # to drop its answer and collect progress alone)
+        need_answer = bool(self.env_config.get('progress_requires_answer'))
+        out = []
+        for completion, meta in zip(completions, metadata):
+            try:
+                if need_answer:
+                    text = self._unwrap_completion(completion)
+                    if self.strict_format:
+                        text = text.split('</think>', 1)[1] if '</think>' in text else ''
+                    if self._extract_answer(text) is None:
+                        out.append(0.0)
+                        continue
+                meta = json.loads(meta) if isinstance(meta, str) else meta
+                out.append(round(walk_progress(self._unwrap_completion(completion), meta), 4)
+                           if meta and 'grid' in meta else 0.0)
+            except Exception:
+                out.append(0.0)
+        return out
     
     # ------------------------------------------------------------------
     # Reward functions
@@ -174,15 +309,35 @@ class ReasoningGymEnvironment:
         
         # Get metadata if available (needed for countdown target)
         metadata_list = kwargs.get('metadata', [None] * len(completions))
-        
+        is_atom = kwargs.get('is_atom') or [False] * len(completions)
+        completion_ids = kwargs.get('completion_ids')
+        max_atom = (self.atom_mix or {}).get('max_tokens')
+        checks = kwargs.get('check') or [""] * len(completions)
+
         for i, (completion, truth) in enumerate(zip(completions, ground_truth)):
             completion = self._unwrap_completion(completion)
+            if self.strict_format:
+                completion = completion.split('</think>', 1)[1] if '</think>' in completion else ''
+            if max_atom and is_atom[i]:
+                n_tok = (len(completion_ids[i]) if completion_ids is not None
+                         else len(self._unwrap_completion(completions[i])) / 3)
+                if n_tok > max_atom:
+                    rewards.append(0.0)
+                    continue
             extracted = self._extract_answer(completion)
-            
+
             if extracted is None:
                 rewards.append(0.0)
                 continue
-            
+
+            if checks[i]:   # a solver-traced atom: its own checker
+                from experiments.atom_decomposition.common import CHECKERS
+                try:
+                    rewards.append(float(bool(CHECKERS[checks[i]](extracted, truth))))
+                except Exception:
+                    rewards.append(0.0)
+                continue
+
             metadata = metadata_list[i] if i < len(metadata_list) else None
             if isinstance(metadata, str):
                 try:
@@ -425,8 +580,11 @@ class ReasoningGymEnvironment:
         # Try to parse as number
         try:
             num = float(answer.replace(',', ''))
+            # "inf"/"nan"/"1e999" would raise OverflowError in int() and crash training
+            if math.isinf(num) or math.isnan(num):
+                return answer  # treat as string, will never match ground truth
             if num == int(num):
                 return str(int(num))
             return f"{num:.4f}"
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return answer
